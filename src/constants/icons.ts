@@ -1,0 +1,35 @@
+export const ICON_GLYPHS: Record<string, string> = {
+  add_circle: '\uE147',
+  arrow_forward: '\uE5C8',
+  arrow_right: '\uE5DF',
+  calendar_month: '\uEBCC',
+  check_circle: '\uE86C',
+  chevron_left: '\uE408',
+  chevron_right: '\uE409',
+  close: '\uE14C',
+  dashboard: '\uE871',
+  delete: '\uE872',
+  description: '\uE683',
+  error: '\uE000',
+  expand_more: '\uE5CF',
+  folder_copy: '\uEBBD',
+  folder_open: '\uE2C8',
+  help: '\uE887',
+  inbox: '\uE156',
+  info: '\uE88E',
+  inventory_2: '\uE1A1',
+  link: '\uE157',
+  menu: '\uE5D2',
+  mic: '\uE029',
+  notifications: '\uE7F4',
+  refresh: '\uE5D5',
+  schedule: '\uE192',
+  search: '\uE8B6',
+  settings: '\uE8B8',
+  smart_toy: '\uF06C',
+  warning: '\uE002',
+}
+
+export function iconGlyph(name: string): string {
+  return ICON_GLYPHS[name] ?? name
+}

@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Titan Controls - Command Center</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+                "on-secondary": "#ffffff",
+                "background": "#f7f9fb",
+                "tertiary-fixed-dim": "#ffb695",
+                "on-primary-container": "#dad7ff",
+                "primary": "#3525cd",
+                "on-tertiary-fixed": "#351000",
+                "surface-container-highest": "#e0e3e5",
+                "on-secondary-container": "#54647a",
+                "secondary": "#505f76",
+                "on-error": "#ffffff",
+                "outline": "#777587",
+                "primary-fixed": "#e2dfff",
+                "on-tertiary": "#ffffff",
+                "error-container": "#ffdad6",
+                "tertiary": "#7e3000",
+                "inverse-surface": "#2d3133",
+                "on-surface": "#191c1e",
+                "on-surface-variant": "#464555",
+                "tertiary-fixed": "#ffdbcc",
+                "on-primary-fixed": "#0f0069",
+                "surface-container-high": "#e6e8ea",
+                "secondary-container": "#d0e1fb",
+                "surface-container-low": "#f2f4f6",
+                "surface-dim": "#d8dadc",
+                "primary-fixed-dim": "#c3c0ff",
+                "inverse-primary": "#c3c0ff",
+                "surface": "#f7f9fb",
+                "tertiary-container": "#a44100",
+                "on-tertiary-fixed-variant": "#7b2f00",
+                "on-primary": "#ffffff",
+                "surface-variant": "#e0e3e5",
+                "error": "#ba1a1a",
+                "surface-container-lowest": "#ffffff",
+                "inverse-on-surface": "#eff1f3",
+                "on-background": "#191c1e",
+                "on-secondary-fixed-variant": "#38485d",
+                "surface-container": "#eceef0",
+                "on-secondary-fixed": "#0b1c30",
+                "secondary-fixed": "#d3e4fe",
+                "on-tertiary-container": "#ffd2be",
+                "secondary-fixed-dim": "#b7c8e1",
+                "on-error-container": "#93000a",
+                "surface-tint": "#4d44e3",
+                "on-primary-fixed-variant": "#3323cc",
+                "surface-bright": "#f7f9fb",
+                "outline-variant": "#c7c4d8",
+                "primary-container": "#4f46e5"
+        },
+        "borderRadius": {
+                "DEFAULT": "0.25rem",
+                "lg": "0.5rem",
+                "xl": "0.75rem",
+                "full": "9999px"
+        },
+        "spacing": {
+                "lg": "24px",
+                "2xl": "48px",
+                "base": "8px",
+                "sm": "8px",
+                "xs": "4px",
+                "3xl": "64px",
+                "md": "16px",
+                "xl": "32px"
+        },
+        "fontFamily": {
+                "body-lg": [
+                        "Inter"
+                ],
+                "body-sm": [
+                        "Inter"
+                ],
+                "body-md": [
+                        "Inter"
+                ],
+                "headline-lg": [
+                        "Inter"
+                ],
+                "label-md": [
+                        "Inter"
+                ],
+                "headline-lg-mobile": [
+                        "Inter"
+                ],
+                "headline-md": [
+                        "Inter"
+                ],
+                "display-lg": [
+                        "Inter"
+                ]
+        },
+        "fontSize": {
+                "body-lg": [
+                        "18px",
+                        {
+                                "lineHeight": "28px",
+                                "letterSpacing": "0",
+                                "fontWeight": "400"
+                        }
+                ],
+                "body-sm": [
+                        "14px",
+                        {
+                                "lineHeight": "20px",
+                                "letterSpacing": "0",
+                                "fontWeight": "400"
+                        }
+                ],
+                "body-md": [
+                        "16px",
+                        {
+                                "lineHeight": "24px",
+                                "letterSpacing": "0",
+                                "fontWeight": "400"
+                        }
+                ],
+                "headline-lg": [
+                        "32px",
+                        {
+                                "lineHeight": "40px",
+                                "letterSpacing": "-0.01em",
+                                "fontWeight": "600"
+                        }
+                ],
+                "label-md": [
+                        "12px",
+                        {
+                                "lineHeight": "16px",
+                                "letterSpacing": "0.02em",
+                                "fontWeight": "500"
+                        }
+                ],
+                "headline-lg-mobile": [
+                        "28px",
+                        {
+                                "lineHeight": "36px",
+                                "fontWeight": "600"
+                        }
+                ],
+                "headline-md": [
+                        "24px",
+                        {
+                                "lineHeight": "32px",
+                                "letterSpacing": "-0.01em",
+                                "fontWeight": "500"
+                        }
+                ],
+                "display-lg": [
+                        "48px",
+                        {
+                                "lineHeight": "56px",
+                                "letterSpacing": "-0.02em",
+                                "fontWeight": "600"
+                        }
+                ]
+        }
+},
+    },
+  }
+</script>
+<style>
+        .shadow-1 { box-shadow: 0px 1px 2px rgba(0,0,0,0.05); }
+        .shadow-2 { box-shadow: 0px 4px 12px rgba(0,0,0,0.03); }
+        .shadow-3 { box-shadow: 0px 20px 40px rgba(0,0,0,0.1); }
+      </style>
+</head>
+<body class="bg-background text-on-background min-h-screen flex flex-col md:flex-row antialiased">
+<!-- SideNavBar (Hidden on Mobile, Visible on Desktop) -->
+<aside class="hidden md:flex flex-col h-screen w-[280px] bg-surface-container p-md gap-sm flex-shrink-0 z-40 fixed left-0 top-0">
+<div class="px-md py-lg mb-xl">
+<h1 class="text-headline-md font-headline-md text-primary tracking-tight">Titan Ops</h1>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-xs">Enterprise Tier</p>
+</div>
+<nav class="flex-1 flex flex-col gap-sm">
+<a class="flex items-center gap-md px-md py-sm bg-primary-container text-on-primary-container rounded-lg font-semibold scale-[0.98] transition-all duration-150" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span class="text-label-md font-label-md">Home</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-all duration-150 hover:text-on-surface" href="#">
+<span class="material-symbols-outlined">folder_open</span>
+<span class="text-label-md font-label-md">Projects</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-all duration-150 hover:text-on-surface" href="#">
+<span class="material-symbols-outlined">settings_input_component</span>
+<span class="text-label-md font-label-md">Operations</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-all duration-150 hover:text-on-surface" href="#">
+<span class="material-symbols-outlined">insights</span>
+<span class="text-label-md font-label-md">Analytics</span>
+</a>
+</nav>
+<div class="mt-auto flex flex-col gap-sm">
+<button class="w-full flex justify-center items-center gap-sm bg-primary text-on-primary py-sm rounded-lg hover:scale-95 transition-transform shadow-1 text-label-md font-label-md border border-white/10">
+<span class="material-symbols-outlined text-[18px]">add</span>
+                New Workspace
+            </button>
+<div class="h-px w-full bg-outline-variant/30 my-sm"></div>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-all duration-150 hover:text-on-surface" href="#">
+<span class="material-symbols-outlined">help_outline</span>
+<span class="text-label-md font-label-md">Help</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-all duration-150 hover:text-on-surface" href="#">
+<span class="material-symbols-outlined">logout</span>
+<span class="text-label-md font-label-md">Logout</span>
+</a>
+<div class="flex items-center gap-md px-md py-sm mt-sm">
+<div class="w-8 h-8 rounded-full bg-secondary-container flex items-center justify-center text-on-secondary-container font-semibold">
+                    TS
+                </div>
+<span class="text-label-md font-label-md text-on-surface">User Profile</span>
+</div>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-1 md:ml-[280px] flex flex-col min-h-screen">
+<!-- TopNavBar (Full width on Mobile, Adjusted on Desktop) -->
+<header class="bg-surface shadow-1 sticky top-0 z-30 h-14 border-b border-outline-variant/30 hidden md:block">
+<div class="flex justify-between items-center w-full px-lg max-w-[1440px] mx-auto h-full">
+<div class="flex items-center gap-md flex-1">
+<!-- Search Bar Left -->
+<div class="relative w-full max-w-md hidden md:block group">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline group-focus-within:text-primary transition-colors">search</span>
+<input class="w-full h-10 pl-10 pr-4 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-sm font-body-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] transition-all" placeholder="Search commands, projects..." type="text"/>
+<div class="absolute right-3 top-1/2 -translate-y-1/2 flex gap-1">
+<kbd class="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded border border-outline-variant text-label-md font-label-md text-outline">⌘</kbd>
+<kbd class="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded border border-outline-variant text-label-md font-label-md text-outline">K</kbd>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-sm">
+<button class="p-2 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface rounded-full transition-all duration-150 scale-95 active:scale-90">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+<button class="p-2 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface rounded-full transition-all duration-150 scale-95 active:scale-90">
+<span class="material-symbols-outlined">settings</span>
+</button>
+<button class="p-2 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface rounded-full transition-all duration-150 scale-95 active:scale-90 hidden md:block">
+<span class="material-symbols-outlined">account_circle</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Mobile Header (Visible only on mobile) -->
+<header class="md:hidden bg-surface shadow-1 sticky top-0 z-30 h-14 border-b border-outline-variant/30 flex justify-between items-center px-md">
+<h1 class="text-body-lg font-headline-md font-semibold text-on-surface tracking-tight">Titan Controls</h1>
+<div class="flex items-center gap-sm">
+<button class="p-2 text-on-surface-variant">
+<span class="material-symbols-outlined">search</span>
+</button>
+<div class="w-8 h-8 rounded-full bg-secondary-container flex items-center justify-center text-on-secondary-container text-label-md font-label-md">
+                    TS
+                </div>
+</div>
+</header>
+<!-- Workspace Canvas -->
+<div class="flex-1 p-md md:p-xl lg:p-2xl max-w-[1440px] mx-auto w-full pb-3xl md:pb-xl">
+<!-- Focus Section -->
+<section class="mb-xl animate-fade-in-up">
+<p class="text-body-md font-body-md text-on-surface-variant mb-xs">Tuesday, October 24</p>
+<h2 class="text-headline-lg-mobile md:text-headline-lg font-headline-lg-mobile md:font-headline-lg text-on-surface tracking-tight mb-md">Precision Engineering for High-Performance Business.</h2>
+<div class="bg-surface-container-lowest border border-[#F1F5F9] rounded-xl p-lg shadow-1 md:shadow-2 flex flex-col md:flex-row items-start md:items-center justify-between gap-lg relative overflow-hidden group">
+<div class="absolute right-0 top-0 w-64 h-full bg-gradient-to-l from-primary/5 to-transparent pointer-events-none"></div>
+<div class="relative z-10 flex-1">
+<div class="flex items-center gap-sm mb-xs">
+<span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings: 'FILL' 1;">target</span>
+<span class="text-label-md font-label-md text-primary tracking-widest uppercase">Primary Objective</span>
+</div>
+<h3 class="text-headline-md font-headline-md text-on-surface mb-sm">Finalize Q4 Resource Allocation</h3>
+<p class="text-body-sm font-body-sm text-on-surface-variant max-w-2xl">You have 3 pending approvals in the Operations queue blocking the deployment schedule.</p>
+</div>
+<div class="relative z-10 flex gap-sm w-full md:w-auto">
+<button class="flex-1 md:flex-none px-xl py-sm bg-primary text-on-primary rounded-lg text-label-md font-label-md hover:scale-[0.98] transition-transform shadow-1 border border-white/10">Review Pipeline</button>
+<button class="p-sm bg-surface text-on-surface-variant border border-outline-variant rounded-lg hover:bg-surface-container-low transition-colors"><span class="material-symbols-outlined text-[20px]">more_horiz</span></button>
+</div>
+</div>
+</section>
+<!-- Bento Grid Layout -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-lg">
+<!-- Snapshot Widgets (Column 1) -->
+<div class="md:col-span-12 lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-lg h-fit">
+<div class="bg-surface-container-lowest border border-[#F1F5F9] rounded-xl p-md shadow-1 hover:shadow-2 transition-shadow flex flex-col justify-between min-h-[140px]">
+<div class="flex justify-between items-start mb-md">
+<span class="text-label-md font-label-md text-on-surface-variant">Active Operations</span>
+<span class="material-symbols-outlined text-secondary text-[20px]">rocket_launch</span>
+</div>
+<div>
+<div class="text-headline-md font-headline-md text-on-surface">24</div>
+<div class="flex items-center gap-xs mt-xs">
+<span class="material-symbols-outlined text-tertiary-container text-[16px]">arrow_upward</span>
+<span class="text-label-md font-label-md text-tertiary-container">12% from last week</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-[#F1F5F9] rounded-xl p-md shadow-1 hover:shadow-2 transition-shadow flex flex-col justify-between min-h-[140px]">
+<div class="flex justify-between items-start mb-md">
+<span class="text-label-md font-label-md text-on-surface-variant">Critical Alerts</span>
+<div class="w-2 h-2 rounded-full bg-error mt-1 animate-pulse"></div>
+</div>
+<div>
+<div class="text-headline-md font-headline-md text-on-surface">3</div>
+<div class="flex items-center gap-xs mt-xs">
+<span class="text-label-md font-label-md text-on-surface-variant">Requires immediate attention</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-[#F1F5F9] rounded-xl p-md shadow-1 hover:shadow-2 transition-shadow flex flex-col justify-between min-h-[140px]">
+<div class="flex justify-between items-start mb-md">
+<span class="text-label-md font-label-md text-on-surface-variant">System Health</span>
+<span class="material-symbols-outlined text-[#16a34a] text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<div>
+<div class="text-headline-md font-headline-md text-on-surface">99.9%</div>
+<div class="w-full bg-surface-container-high h-1.5 rounded-full mt-sm overflow-hidden">
+<div class="bg-[#16a34a] h-full rounded-full" style="width: 98%"></div>
+</div>
+</div>
+</div>
+<!-- Pulse Activity Feed (Spans 2 columns below widgets) -->
+<div class="sm:col-span-3 bg-surface-container-lowest border border-[#F1F5F9] rounded-xl shadow-1 mt-md md:mt-0 flex flex-col">
+<div class="p-lg border-b border-[#F1F5F9] flex justify-between items-center">
+<h3 class="text-body-lg font-body-lg font-medium text-on-surface">Pulse Feed</h3>
+<button class="text-label-md font-label-md text-primary hover:underline">View All</button>
+</div>
+<div class="p-md flex-1 overflow-y-auto max-h-[400px]">
+<ul class="space-y-1 relative before:absolute before:inset-y-2 before:left-6 before:w-px before:bg-outline-variant/30">
+<li class="relative flex gap-md p-sm hover:bg-surface-container-low rounded-lg transition-colors group">
+<div class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shrink-0 z-10 border-2 border-surface-container-lowest">
+<span class="material-symbols-outlined text-[16px]">commit</span>
+</div>
+<div class="flex-1 pb-2">
+<div class="flex justify-between items-start">
+<p class="text-body-sm font-body-sm text-on-surface"><span class="font-medium">Deployment Pipeline</span> completed successfully</p>
+<span class="text-label-md font-label-md text-on-surface-variant whitespace-nowrap">2m ago</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Project Alpha - v2.4.1</p>
+</div>
+</li>
+<li class="relative flex gap-md p-sm hover:bg-surface-container-low rounded-lg transition-colors group">
+<div class="w-8 h-8 rounded-full bg-[#fef08a] text-[#854d0e] flex items-center justify-center shrink-0 z-10 border-2 border-surface-container-lowest">
+<span class="material-symbols-outlined text-[16px]">forum</span>
+</div>
+<div class="flex-1 pb-2">
+<div class="flex justify-between items-start">
+<p class="text-body-sm font-body-sm text-on-surface"><span class="font-medium">Sarah Jenkins</span> mentioned you in <span class="font-medium text-primary cursor-pointer hover:underline">Resource Planning</span></p>
+<span class="text-label-md font-label-md text-on-surface-variant whitespace-nowrap">1h ago</span>
+</div>
+<div class="mt-2 p-sm bg-surface-container rounded-md border border-outline-variant/20 text-body-sm font-body-sm text-on-surface-variant">
+                                            "Can you review the allocated budget for Q4 before the sync?"
+                                        </div>
+</div>
+</li>
+<li class="relative flex gap-md p-sm hover:bg-surface-container-low rounded-lg transition-colors group">
+<div class="w-8 h-8 rounded-full bg-error-container text-on-error-container flex items-center justify-center shrink-0 z-10 border-2 border-surface-container-lowest">
+<span class="material-symbols-outlined text-[16px]">warning</span>
+</div>
+<div class="flex-1 pb-2">
+<div class="flex justify-between items-start">
+<p class="text-body-sm font-body-sm text-on-surface"><span class="font-medium">Database Node 3</span> CPU spike detected</p>
+<span class="text-label-md font-label-md text-on-surface-variant whitespace-nowrap">3h ago</span>
+</div>
+<div class="flex items-center gap-xs mt-1">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-label-md font-label-md text-on-surface-variant">DevOps</span>
+<span class="px-2 py-0.5 rounded-full bg-error/10 text-label-md font-label-md text-error">Resolved</span>
+</div>
+</div>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<!-- Quick Actions & Context Panel (Column 2) -->
+<div class="md:col-span-12 lg:col-span-4 flex flex-col gap-lg">
+<!-- Quick Actions Card -->
+<div class="bg-surface-container-lowest border border-[#F1F5F9] rounded-xl p-lg shadow-1">
+<h3 class="text-body-lg font-body-lg font-medium text-on-surface mb-md">Quick Actions</h3>
+<div class="grid grid-cols-2 gap-sm">
+<button class="flex flex-col items-center justify-center p-md rounded-lg bg-surface hover:bg-surface-container-low border border-outline-variant/30 transition-colors gap-sm group">
+<span class="material-symbols-outlined text-primary group-hover:scale-110 transition-transform">add_circle</span>
+<span class="text-label-md font-label-md text-on-surface">New Project</span>
+</button>
+<button class="flex flex-col items-center justify-center p-md rounded-lg bg-surface hover:bg-surface-container-low border border-outline-variant/30 transition-colors gap-sm group">
+<span class="material-symbols-outlined text-secondary group-hover:scale-110 transition-transform">receipt_long</span>
+<span class="text-label-md font-label-md text-on-surface">Log Finance</span>
+</button>
+<button class="flex flex-col items-center justify-center p-md rounded-lg bg-surface hover:bg-surface-container-low border border-outline-variant/30 transition-colors gap-sm group">
+<span class="material-symbols-outlined text-secondary group-hover:scale-110 transition-transform">event</span>
+<span class="text-label-md font-label-md text-on-surface">Schedule</span>
+</button>
+<button class="flex flex-col items-center justify-center p-md rounded-lg bg-surface hover:bg-surface-container-low border border-outline-variant/30 transition-colors gap-sm group">
+<span class="material-symbols-outlined text-secondary group-hover:scale-110 transition-transform">group_add</span>
+<span class="text-label-md font-label-md text-on-surface">Invite Team</span>
+</button>
+</div>
+</div>
+<!-- Ambient Context Panel (Illustration/Animation placeholder) -->
+<div class="bg-surface-container-lowest border border-[#F1F5F9] rounded-xl overflow-hidden shadow-1 relative flex-1 min-h-[200px]">
+<div class="absolute inset-0 bg-gradient-to-br from-surface-container-lowest to-surface-container-low z-10 pointer-events-none opacity-50"></div>
+<!-- Injecting a subtle WebGL shader for atmospheric depth -->
+<div class="relative z-20 p-lg h-full flex flex-col justify-end">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-widest mb-xs">Network Status</span>
+<h4 class="text-body-lg font-body-lg text-on-surface font-medium">Global Nodes Stable</h4>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-xs">All regions operating within normal parameters.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- BottomNavBar (Visible only on Mobile) -->
+<nav class="md:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-xl h-12 bg-surface/80 backdrop-blur-md border border-outline-variant/30 shadow-2xl rounded-full px-lg w-fit">
+<a class="text-primary flex items-center justify-center flex-col gap-1 scale-105 transition-transform duration-200" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">keyboard_command_key</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center justify-center flex-col gap-1 hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined">analytics</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center justify-center flex-col gap-1 hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined">check_circle</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center justify-center flex-col gap-1 hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined">list_alt</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center justify-center flex-col gap-1 hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined">terminal</span>
+</a>
+</nav>
+<style>
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.4s ease-out forwards;
+        }
+    </style>
+</body></html>
