@@ -1,8 +1,0 @@
-export { Heading } from './Heading'
-export { Title } from './Title'
-export { Subtitle } from './Subtitle'
-export { Body } from './Body'
-export { Caption } from './Caption'
-export { Label } from './Label'
-export { Description } from './Description'
-export { Code } from './Code'

@@ -1,39 +1,36 @@
-# Dependencies
-node_modules/
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
 
-# Build output
-dist/
-dist-ssr/
-*.local
-*.tsbuildinfo
+# STC local runtime data (never committed)
+/data/
+*.db
+*.db-wal
+*.db-shm
+/logs/
 
-# Tauri / Rust
-src-tauri/target/
-src-tauri/gen/schemas/
+# Local AI / voice model weights (large binaries, fetched on demand)
+/models/
+!/models/README.md
+!/models/manifest.json
 
-# Editor
+# Packaging output
+/build/
+/dist/
+*.spec.bak
+
+# Editor / OS
+.vscode/
 .idea/
-.vscode/*
-!.vscode/extensions.json
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Environment
-.env
-.env.*.local
-!.env.example
-
-# Logs
-logs/
-*.log
-npm-debug.log*
-pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS
-.DS_Store
 Thumbs.db
+desktop.ini
+*.lnk
+
+# Local scratch — ad-hoc screenshots and stray shell artefacts
+/shot_*.png
+/=*

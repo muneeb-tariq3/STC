@@ -1,0 +1,49 @@
+module Stc.Components
+
+# Primitives
+Surface 1.0 Surface.qml
+StcText 1.0 StcText.qml
+Icon 1.0 Icon.qml
+StcButton 1.0 StcButton.qml
+IconButton 1.0 IconButton.qml
+StcTextField 1.0 StcTextField.qml
+Badge 1.0 Badge.qml
+Divider 1.0 Divider.qml
+ProgressBar 1.0 ProgressBar.qml
+
+# Forms
+FormDialog 1.0 FormDialog.qml
+FormField 1.0 FormField.qml
+FormTextArea 1.0 FormTextArea.qml
+FormSelect 1.0 FormSelect.qml
+FormDateField 1.0 FormDateField.qml
+ConfirmDialog 1.0 ConfirmDialog.qml
+SegmentedControl 1.0 SegmentedControl.qml
+
+# Entity views
+TaskRow 1.0 TaskRow.qml
+ProjectCard 1.0 ProjectCard.qml
+EventRow 1.0 EventRow.qml
+NoteCard 1.0 NoteCard.qml
+ResourceRow 1.0 ResourceRow.qml
+ApplicationRow 1.0 ApplicationRow.qml
+ActivityRow 1.0 ActivityRow.qml
+SettingRow 1.0 SettingRow.qml
+Toggle 1.0 Toggle.qml
+
+# Composites
+Card 1.0 Card.qml
+StatCard 1.0 StatCard.qml
+SectionHeader 1.0 SectionHeader.qml
+EmptyState 1.0 EmptyState.qml
+LoadingState 1.0 LoadingState.qml
+Toast 1.0 Toast.qml
+
+# Shell
+Sidebar 1.0 Sidebar.qml
+NavigationItem 1.0 NavigationItem.qml
+Header 1.0 Header.qml
+SearchBar 1.0 SearchBar.qml
+CommandPalette 1.0 CommandPalette.qml
+VoiceOverlay 1.0 VoiceOverlay.qml
+PageScaffold 1.0 PageScaffold.qml

@@ -1,0 +1,47 @@
+[project]
+name = "smart-titan-controls"
+version = "0.1.0"
+description = "Smart Titan Controls — native Windows desktop productivity and control assistant (PySide6 + QML, fully local)."
+requires-python = ">=3.12"
+dependencies = [
+    "PySide6==6.11.1",
+    "psutil==7.1.3",
+    "pywin32==312 ; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+# 0.3.16 has no prebuilt Windows wheel; 0.3.18 is the nearest that does. Install
+# with --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+ai = ["llama-cpp-python==0.3.18"]
+voice = ["vosk==0.3.45", "sounddevice==0.5.2", "pyttsx3==2.99"]
+dev = ["pytest==8.4.2", "ruff==0.14.4"]
+packaging = ["pyinstaller==6.22.1", "pillow==12.3.0"]
+
+[project.scripts]
+stc = "stc.__main__:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["stc*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = [
+    # UP042 wants `class X(StrEnum)` wherever we write `class X(str, Enum)`.
+    # Declined deliberately, in all 18 places: the two differ in `str()` and
+    # `format()` behaviour, every enum here is persisted to SQLite and handed
+    # to QML through `.value`, and swapping the base class of the entire domain
+    # model to satisfy a style preference buys nothing and risks a silent
+    # change in how a status is written to disk.
+    "UP042",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

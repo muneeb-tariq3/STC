@@ -1,0 +1,15 @@
+module Stc.Pages
+DashboardPage 1.0 DashboardPage.qml
+AssistantPage 1.0 AssistantPage.qml
+ApplicationsPage 1.0 ApplicationsPage.qml
+ProjectsPage 1.0 ProjectsPage.qml
+TasksPage 1.0 TasksPage.qml
+CalendarPage 1.0 CalendarPage.qml
+OperationsPage 1.0 OperationsPage.qml
+ResourcesPage 1.0 ResourcesPage.qml
+NotesPage 1.0 NotesPage.qml
+ActivityPage 1.0 ActivityPage.qml
+NotificationsPage 1.0 NotificationsPage.qml
+SearchPage 1.0 SearchPage.qml
+SettingsPage 1.0 SettingsPage.qml
+PlaceholderPage 1.0 PlaceholderPage.qml
