@@ -55,15 +55,26 @@ PageScaffold {
         function onScheduleChanged() { root.refresh(); }
     }
 
-    function eventsOn(iso) {
-        var out = [];
-        for (var i = 0; i < monthEvents.length; ++i)
-            if ((monthEvents[i].startsAt || "").substring(0, 10) === iso)
-                out.push(monthEvents[i]);
+    /* Grouped once whenever the month's events change, rather than rescanned
+     * per lookup. The grid asks `countOn` 42 times on every render — of this
+     * month and of every month arrowed through afterwards — and a linear scan
+     * of `monthEvents` per cell made that O(42 x events) plus 42 throwaway
+     * array allocations just to read a `.length`. Grouping once is O(events). */
+    readonly property var eventsByDay: {
+        var out = {};
+        for (var i = 0; i < monthEvents.length; ++i) {
+            var iso = (monthEvents[i].startsAt || "").substring(0, 10);
+            (out[iso] || (out[iso] = [])).push(monthEvents[i]);
+        }
         return out;
     }
 
-    function countOn(iso) { return eventsOn(iso).length; }
+    function eventsOn(iso) { return eventsByDay[iso] || []; }
+
+    function countOn(iso) {
+        var day = eventsByDay[iso];
+        return day ? day.length : 0;
+    }
 
     readonly property var selectedEvents: eventsOn(selectedDate)
 
