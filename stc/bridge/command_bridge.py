@@ -18,6 +18,7 @@ from typing import Any
 from PySide6.QtCore import Property, Signal, Slot
 
 from stc.bridge.base import BridgeObject, guarded
+from stc.commands.catalogue import catalogue, categories
 from stc.commands.intent import Intent
 from stc.commands.router import CommandRouter
 from stc.commands.vocabulary import parse_action
@@ -163,6 +164,25 @@ class CommandBridge(BridgeObject):
             lambda f: self.post(lambda: self._deliver(f, "", InputMode.UI, request))
         )
         return request
+
+    @Slot(result="QVariant")
+    @guarded(default=[])
+    def catalogue(self) -> list[dict[str, Any]]:
+        """The supported command examples, for the assistant guide.
+
+        Static data derived from the vocabulary, so it costs a list
+        comprehension and is safe to call on the UI thread. It lives on this
+        bridge rather than on `Data` because it describes commands, not
+        records — and because the page that shows it runs them through the
+        `submit` immediately above.
+        """
+        return catalogue()
+
+    @Slot(result="QVariant")
+    @guarded(default=[])
+    def commandCategories(self) -> list[dict[str, Any]]:
+        """Category names and counts for the guide's filter control."""
+        return categories()
 
     @Slot(str, result="QVariant")
     @guarded

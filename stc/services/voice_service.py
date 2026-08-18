@@ -4,23 +4,47 @@ Owns the engine's lifecycle and forwards transcripts to a sink the application
 supplies (in practice, the command router). It deliberately does not import the
 router: keeping the dependency pointing inward means voice can be tested with a
 stub sink and the router knows nothing about audio.
+
+It also owns the **pipeline state** the assistant guide displays:
+
+    Idle -> Listening -> Transcribing -> Processing -> Responding
+
+The first three come from the engine, which is where the audio path actually
+is. The last two are reported by the command layer through :meth:`note_stage`,
+because "the model is thinking" and "the reply is being spoken" are facts about
+a command, not about a microphone — and this service is the one place both are
+visible at once.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from enum import Enum
 from pathlib import Path
 
 from stc.core.config import VoiceConfig
 from stc.core.errors import VoiceError
 from stc.core.events import Event, EventBus
 from stc.core.logging_setup import get_logger
-from stc.voice.engine import Speaker, VoiceEngine, VoiceState
+from stc.voice.engine import Speaker, VoiceActivity, VoiceEngine, VoiceState
 from stc.voice.recognizer import RecognitionResult, Recognizer
 
 _log = get_logger("services.voice")
 
 TranscriptSink = Callable[[str], None]
+
+
+class PipelineStage(str, Enum):
+    """The user-facing sequence, as one value."""
+
+    IDLE = "idle"
+    LISTENING = "listening"
+    TRANSCRIBING = "transcribing"
+    PROCESSING = "processing"
+    """A command is running. If it reaches the model, the audio path has
+    already been released — see :meth:`release_for_inference`."""
+
+    RESPONDING = "responding"
 
 
 class VoiceService:
@@ -36,6 +60,11 @@ class VoiceService:
         self._sink: TranscriptSink | None = None
         self._engine: VoiceEngine | None = None
         self._speaker = Speaker(rate=config.tts_rate)
+        self._stage = PipelineStage.IDLE
+        self._resume_after_inference = False
+        """Set when the audio path was torn down for the model's benefit, so
+        the command layer knows to put it back afterwards — and so that a user
+        who had voice *off* never has it switched on by a typed command."""
 
     def set_sink(self, sink: TranscriptSink) -> None:
         """Register where final transcripts go. Wired once during startup."""
@@ -63,7 +92,13 @@ class VoiceService:
         return {
             "enabled": self._config.enabled,
             "installed": self.is_installed(),
+            # Unchanged, and deliberately so: the shell's microphone button and
+            # the docked pill bind to this. `pipeline` and `activity` below are
+            # additive.
             "state": (engine.state if engine else VoiceState.IDLE).value,
+            "activity": (engine.activity if engine else VoiceActivity.IDLE).value,
+            "pipeline": self._stage.value,
+            "sttLoaded": engine is not None and engine.speech_model_loaded,
             "wakeWord": self._config.wake_word,
             "wakeWordEnabled": self._config.wake_word_enabled,
             "modelId": self._config.model_id,
@@ -82,6 +117,8 @@ class VoiceService:
     def stop(self) -> None:
         if self._engine is not None:
             self._engine.stop_listening()
+        self._resume_after_inference = False
+        self._set_stage(PipelineStage.IDLE)
         self._events.publish(Event.VOICE_STOPPED, source="voice_service")
 
     def toggle(self) -> bool:
@@ -96,6 +133,53 @@ class VoiceService:
         """Say a reply, if spoken replies are enabled."""
         if self._config.tts_enabled and text.strip():
             self._speaker.say(text)
+
+    # --- the memory boundary -------------------------------------------------
+
+    def release_for_inference(self) -> None:
+        """Release every audio resource before the language model runs.
+
+        Wired to the router's escalation hook in `stc.app`, and therefore
+        called on a worker thread at the exact moment a sentence is about to
+        reach the SLM — which is the only moment at which holding a speech
+        model, a microphone stream and a set of PCM buffers actually costs
+        anything.
+
+        It is not called for the common case. A command the deterministic
+        resolver answers never escalates, so an ordinary "open chrome" spoken
+        aloud leaves the microphone exactly where it was. Tearing the audio
+        path down after every utterance would make continuous listening
+        useless to pay for memory that was never contended.
+        """
+        engine = self._engine
+        if engine is None:
+            return
+
+        released = engine.release_for_inference()
+        # Only remembered when something was actually torn down, so a typed
+        # command cannot switch a microphone on that the user never started.
+        self._resume_after_inference = released or self._resume_after_inference
+        self._speaker.release()
+
+    def resume_after_inference(self) -> None:
+        """Put the audio path back, if this service is what took it away."""
+        if not self._resume_after_inference:
+            return
+        self._resume_after_inference = False
+        if not self._config.enabled:
+            return
+        try:
+            self.start()
+        except VoiceError as exc:
+            _log.info("Could not resume listening: %s", exc.detail or exc.user_message)
+
+    def note_stage(self, stage: PipelineStage) -> None:
+        """Report a stage the audio path cannot see for itself."""
+        if stage is PipelineStage.IDLE and self._engine is not None:
+            # A command finishing does not mean the microphone stopped.
+            if self._engine.state is VoiceState.LISTENING:
+                stage = PipelineStage.LISTENING
+        self._set_stage(stage)
 
     # --- internals -----------------------------------------------------------
 
@@ -112,6 +196,7 @@ class VoiceService:
                 self._models_dir,
                 on_transcript=self._on_transcript,
                 on_state=self._on_state,
+                on_activity=self._on_activity,
             )
         return self._engine
 
@@ -136,6 +221,31 @@ class VoiceService:
     def _on_state(self, state: VoiceState) -> None:
         event = Event.VOICE_LISTENING if state is VoiceState.LISTENING else Event.VOICE_STOPPED
         self._events.publish(event, source="voice_service", state=state.value)
+
+    def _on_activity(self, activity: VoiceActivity) -> None:
+        """Mirror the engine's audio-path state into the pipeline stage.
+
+        Only while no command is running: a transcript that is already being
+        processed must not be relabelled "listening" because the microphone
+        went back to waiting for the next one.
+        """
+        if self._stage in (PipelineStage.PROCESSING, PipelineStage.RESPONDING):
+            return
+        mapping = {
+            VoiceActivity.IDLE: PipelineStage.IDLE,
+            VoiceActivity.RELEASED: PipelineStage.PROCESSING,
+            VoiceActivity.LISTENING: PipelineStage.LISTENING,
+            VoiceActivity.TRANSCRIBING: PipelineStage.TRANSCRIBING,
+        }
+        self._set_stage(mapping[activity])
+
+    def _set_stage(self, stage: PipelineStage) -> None:
+        if stage is self._stage:
+            return
+        self._stage = stage
+        self._events.publish(
+            Event.VOICE_PIPELINE, source="voice_service", stage=stage.value
+        )
 
     def shutdown(self) -> None:
         if self._engine is not None:

@@ -51,6 +51,7 @@ ApplicationWindow {
     readonly property var pageSources: ({
         "dashboard":     "Stc/Pages/DashboardPage.qml",
         "assistant":     "Stc/Pages/AssistantPage.qml",
+        "commands":      "Stc/Pages/CommandsPage.qml",
         "projects":      "Stc/Pages/ProjectsPage.qml",
         "tasks":         "Stc/Pages/TasksPage.qml",
         "calendar":      "Stc/Pages/CalendarPage.qml",

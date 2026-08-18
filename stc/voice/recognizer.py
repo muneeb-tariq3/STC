@@ -100,7 +100,48 @@ class Recognizer:
             return RecognitionResult("", is_final=True)
         return RecognitionResult(payload.get("text", ""), is_final=True)
 
+    def reset(self) -> None:
+        """Drop decoder state between utterances, keeping the model mapped.
+
+        Kaldi's lattice grows for the length of an utterance. Finalizing reads
+        it; this discards it, so the next sentence starts from nothing rather
+        than from whatever the last one left behind. Cheap — no reload.
+        """
+        if self._recognizer is None:
+            return
+        try:
+            self._recognizer.Reset()  # type: ignore[attr-defined]
+        except Exception:
+            # Older Vosk builds have no Reset. Rebuilding the recognizer around
+            # the already-loaded model achieves the same thing and still does
+            # not re-read 50 MB from disk.
+            try:
+                from vosk import KaldiRecognizer
+
+                self._recognizer = KaldiRecognizer(self._model, self._sample_rate)
+                self._recognizer.SetWords(False)
+            except Exception:
+                _log.warning("Could not reset the recognizer", exc_info=True)
+
     def unload(self) -> None:
+        """Release the acoustic model and the decoder.
+
+        Vosk exposes no explicit `close`, so release is by reference count —
+        which means dropping *both* names matters, and dropping them in this
+        order matters too: the recognizer holds the model, so clearing the
+        model first would leave it alive behind the recognizer.
+
+        The collect is here rather than left to the next natural cycle because
+        this is a memory boundary: the caller is about to load a language
+        model, and ~50 MB of Kaldi that Python has not got round to freeing is
+        50 MB the model cannot have.
+        """
+        if self._recognizer is None and self._model is None:
+            return
         self._recognizer = None
         self._model = None
+
+        import gc
+
+        gc.collect()
         _log.info("Speech model released")

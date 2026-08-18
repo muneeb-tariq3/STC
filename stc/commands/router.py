@@ -15,6 +15,7 @@ Everything here runs off the UI thread. The bridge marshals the result back.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 from stc.commands.dispatcher import CommandDispatcher
 from stc.commands.intent import Intent
@@ -45,6 +46,7 @@ class CommandRouter:
         *,
         intelligence: IntelligenceService | None = None,  # noqa: F821 (late binding)
         responder: ResponseComposer | None = None,  # noqa: F821
+        before_escalation: Callable[[], None] | None = None,
     ) -> None:
         self._resolver = resolver
         self._validator = validator
@@ -53,6 +55,7 @@ class CommandRouter:
         self._events = events
         self._intelligence = intelligence
         self._responder = responder
+        self._before_escalation = before_escalation
 
     # --- public API ----------------------------------------------------------
 
@@ -104,6 +107,20 @@ class CommandRouter:
                 raw_input=text,
                 normalized=normalized,
             )
+
+        # The memory boundary. Everything the audio path is holding — the
+        # microphone stream, the acoustic model, the PCM buffers — is released
+        # here, *before* the language model is asked for anything, because
+        # this is the first moment at which both would otherwise be resident.
+        #
+        # It is a callback rather than a call to the voice service because the
+        # router must not know that audio exists; `stc.app` supplies it. A
+        # failure to release is not a reason to lose the command.
+        if self._before_escalation is not None:
+            try:
+                self._before_escalation()
+            except Exception:
+                _log.exception("Pre-inference release failed; continuing")
 
         try:
             return self._intelligence.interpret(text, normalized)

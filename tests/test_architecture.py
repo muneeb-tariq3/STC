@@ -37,6 +37,12 @@ FORBIDDEN_IMPORTS = {
     "services": ("stc.bridge",),
     "intelligence": ("stc.services", "stc.repositories", "stc.db",
                      "stc.bridge", "stc.winint"),
+    # `runtime` sits below `intelligence`, which imports the resource policy.
+    # Listing it is not bookkeeping: importing `stc.intelligence` from here
+    # produced a real import cycle that only surfaced depending on which
+    # module a test happened to import first.
+    "runtime": ("stc.services", "stc.repositories", "stc.db", "stc.bridge",
+                "stc.intelligence", "stc.voice", "stc.commands"),
     "voice": ("stc.services", "stc.repositories", "stc.db", "stc.bridge"),
     "winint": ("stc.services", "stc.repositories", "stc.db", "stc.bridge"),
 }

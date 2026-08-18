@@ -18,17 +18,29 @@ from dataclasses import dataclass
 from enum import Enum
 
 from stc.core.config import IntelligenceConfig, ResourceConfig
+from stc.core.limits import clamp_context
 from stc.core.logging_setup import get_logger
 from stc.runtime.monitor import ResourceMonitor, ResourceSnapshot
 
 _log = get_logger("runtime.policy")
 
-REDUCED_CONTEXT_RATIO = 0.85
+REDUCED_CONTEXT_RATIO = 0.97
 """What a minimum-context load costs relative to a full-context one.
 
-Measured on Qwen3-4B Q4_K_M: 4519 MB at 2048 tokens against 5387 MB at 8192,
-which is 0.84. Rounded up, because being wrong in this direction means swapping.
-"""
+Re-measured for Qwen3-1.7B Q4_K_M: 1945 MB at 512 tokens against 2003 MB at
+1024, which is 0.971.
+
+**That number is the reason context is no longer the lever this policy pulls
+first.** Halving the window saves 58 MB — under 3% — because at 1024 tokens
+the KV cache is a rounding error next to the weights and the compute buffers,
+and the measured cost of the smaller window is a visibly worse answer (the
+lean prompt drops the optional-entity lists). So `min_context_tokens` now
+equals the ceiling, and the staged degradation is: single-thread inference,
+then refuse new loads, then unload. Shrinking context to save 3% while making
+every answer worse is not a trade worth having.
+
+The ratio stays because the gate still uses it: at 97% of the requirement a
+load is admitted with tighter headroom rather than refused outright."""
 
 
 class ResourceMode(str, Enum):
@@ -148,14 +160,20 @@ class ResourcePolicy:
         return self.evaluate() is ResourceMode.CRITICAL
 
     def effective_context(self, requested: int) -> int:
-        """Clamp a requested context to what the current mode allows."""
+        """Clamp a requested context to what the current mode allows.
+
+        The product ceiling applies on top of the mode's: a policy that felt
+        generous still cannot hand out more than
+        `context_budget.MAX_CONTEXT_TOKENS`.
+        """
         ceiling = {
             ResourceMode.NORMAL: self._ai.context_tokens,
             ResourceMode.DEGRADED: max(self._ai.min_context_tokens, self._ai.context_tokens // 2),
             ResourceMode.CRITICAL: 0,
             ResourceMode.UNKNOWN: self._ai.min_context_tokens,
         }[self._mode]
-        return max(0, min(requested, ceiling))
+        allowed = max(0, min(requested, ceiling))
+        return clamp_context(allowed) if allowed else 0
 
     def recommended_threads(self) -> int:
         """Inference thread count for the current machine and mode.

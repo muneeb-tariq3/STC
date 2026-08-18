@@ -53,6 +53,7 @@ from stc.db.connection import Database
 from stc.db.migrator import Migrator
 from stc.intelligence.model_manager import ModelManager
 from stc.intelligence.responses import ResponseComposer
+from stc.models.base import TIMESTAMP_FORMAT
 from stc.repositories import (
     ActivityRepository,
     CommandHistoryRepository,
@@ -80,7 +81,7 @@ from stc.services.search_service import SearchService
 from stc.services.settings_service import SettingsService
 from stc.services.system_service import SystemService
 from stc.services.task_service import TaskService
-from stc.services.voice_service import VoiceService
+from stc.services.voice_service import PipelineStage, VoiceService
 
 _log = get_logger("app")
 
@@ -432,6 +433,15 @@ class Application:
             events=self._events,
             intelligence=container.resolve(IntelligenceService),
             responder=composer,
+            # The one place the two heavy subsystems meet. The router calls
+            # this immediately before it escalates a sentence to the model;
+            # composing it here is what lets the router stay ignorant of audio
+            # and the voice service stay ignorant of commands.
+            #
+            # `is_constructed` first: escalating a *typed* command must not be
+            # the thing that builds a voice service on a machine where voice
+            # was never switched on.
+            before_escalation=self._release_audio_for_inference,
         )
         container.register_instance(CommandDispatcher, dispatcher)
         container.register_instance(ResponseComposer, composer)
@@ -497,6 +507,7 @@ class Application:
         def handle_spoken(text: str) -> None:
             # Called on the audio capture thread; hop to the UI thread before
             # touching any QObject state.
+            voice.note_stage(PipelineStage.PROCESSING)
             commands.post(lambda: commands.submitFromVoice(text))
 
         voice.set_sink(handle_spoken)
@@ -505,9 +516,19 @@ class Application:
         # than run on the UI thread.
         def speak(message: str) -> None:
             assert self._workers is not None
-            self._workers.submit_io(voice.speak, message)
+            voice.note_stage(PipelineStage.RESPONDING)
+            future = self._workers.submit_io(voice.speak, message)
+            future.add_done_callback(
+                lambda _: commands.post(lambda: voice.note_stage(PipelineStage.IDLE))
+            )
 
         commands.spokenReplyRequested.connect(speak)
+
+        # A finished command is what restores the audio path the model was
+        # given. Connected to the bridge's own completion signal rather than
+        # to the event bus, because it must run after the result has been
+        # delivered, not while the pipeline is still unwinding.
+        commands.resultReady.connect(lambda _: self._restore_audio_after_command())
 
     def _load_qml(self) -> None:
         assert self._config is not None and self._qt is not None
@@ -560,13 +581,39 @@ class Application:
         container = self._container
 
         def prune() -> None:
+            """Apply the retention window to both append-only tables.
+
+            `command_history` had a `prune_before` that nothing ever called, so
+            it grew for the life of the installation — one row per command,
+            for ever. It is diagnostic data with the same retention meaning as
+            the activity log, so it gets the same window rather than a second
+            setting nobody would find.
+            """
             try:
                 retention = int(
                     container.resolve(SettingsService).get("data.activity_retention_days")
                 )
+            except Exception:
+                _log.exception("Could not read the retention setting")
+                return
+
+            try:
                 container.resolve(ActivityService).prune(retention)
             except Exception:
                 _log.exception("Activity pruning failed")
+
+            try:
+                # The shared format, not a local copy: the comparison is a
+                # string comparison against stored timestamps, so a format
+                # that drifted would silently prune nothing.
+                cutoff = (datetime.now() - timedelta(days=retention)).strftime(
+                    TIMESTAMP_FORMAT
+                )
+                removed = container.resolve(CommandHistoryRepository).prune_before(cutoff)
+                if removed:
+                    _log.info("Pruned %d command history entries", removed)
+            except Exception:
+                _log.exception("Command history pruning failed")
 
         self._workers.submit_io(prune)
         self._workers.submit_io(self._auto_backup)
@@ -640,6 +687,35 @@ class Application:
                 _log.exception("Reminder check failed")
 
         self._workers.submit_io(announce)
+
+    # --- the memory boundary -------------------------------------------------
+
+    def _release_audio_for_inference(self) -> None:
+        """Hand the machine's memory to the model, off the audio path.
+
+        Called on a worker thread by the router. Deliberately cheap and silent
+        when voice was never used: `is_constructed` avoids building the very
+        service we are about to ask to release itself.
+        """
+        if not self._container.is_constructed(VoiceService):
+            return
+        self._container.resolve(VoiceService).release_for_inference()
+
+    def _restore_audio_after_command(self) -> None:
+        """Put the microphone back, if the model is what took it away.
+
+        Runs on the UI thread when a command finishes. It is a no-op unless
+        this session actually tore the audio path down, so a typed command can
+        never switch on a microphone the user did not start.
+        """
+        if not self._container.is_constructed(VoiceService):
+            return
+        voice = self._container.resolve(VoiceService)
+        voice.note_stage(PipelineStage.IDLE)
+        assert self._workers is not None
+        # Restarting reopens a device and may reload the acoustic model, so it
+        # goes to a worker rather than stalling the thread drawing the window.
+        self._workers.submit_io(voice.resume_after_inference)
 
     # --- helpers -------------------------------------------------------------
 

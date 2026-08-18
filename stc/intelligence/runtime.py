@@ -15,9 +15,13 @@ from typing import Protocol, runtime_checkable
 
 from stc.core.errors import IntelligenceError, ModelUnavailableError
 from stc.core.logging_setup import get_logger
+from stc.intelligence.context_budget import clamp_context
 from stc.intelligence.model_registry import ModelDescriptor
 
 _log = get_logger("intelligence.runtime")
+
+BATCH_TOKENS = 256
+"""Prompt-evaluation batch. Never larger than the context window."""
 
 
 @dataclass(slots=True)
@@ -58,6 +62,15 @@ class SlmRuntime(Protocol):
 
     def unload(self) -> None:
         """Release all memory held by the model. Must be safe to call twice."""
+
+    def count_tokens(self, text: str) -> int:
+        """Tokens `text` costs in *this* model's vocabulary.
+
+        The context budget is arithmetic on token counts, and a count from the
+        wrong tokenizer is arithmetic on the wrong numbers. Backends that
+        cannot answer raise, and the budget falls back to its character
+        heuristic rather than to a confident wrong answer.
+        """
 
     def describe(self) -> dict[str, object]:
         """Diagnostics for the Settings page."""
@@ -112,16 +125,31 @@ class LlamaCppRuntime:
 
         import time
 
+        # The ceiling is applied here as well as in the manager. This is the
+        # last place a number can be wrong before it becomes an allocation,
+        # and llama.cpp sizes the KV cache from it without asking twice.
+        context = clamp_context(context_tokens)
+
+        # A batch larger than the window allocates compute buffers for tokens
+        # that can never be resident. Prompts here are a few hundred tokens,
+        # so there is nothing to gain from the larger default either.
+        batch = min(BATCH_TOKENS, context)
+
         started = time.perf_counter()
         _log.info(
-            "Loading %s (ctx=%d, threads=%d)", descriptor.display_name, context_tokens, threads
+            "Loading %s (ctx=%d, batch=%d, threads=%d)",
+            descriptor.display_name, context, batch, threads,
         )
         try:
             self._llm = Llama(
                 model_path=str(model_path),
-                n_ctx=context_tokens,
+                n_ctx=context,
                 n_threads=threads,
-                n_batch=256,
+                # Batch and micro-batch together size the largest compute
+                # buffer ggml allocates. Left at the library default they cost
+                # more than the KV cache does at this window size.
+                n_batch=batch,
+                n_ubatch=batch,
                 n_gpu_layers=0,      # CPU-only by design; no GPU is assumed
                 use_mmap=True,       # let the OS page weights, keeping RSS down
                 use_mlock=False,     # never pin: pinning on 8 GB invites OOM
@@ -136,7 +164,7 @@ class LlamaCppRuntime:
             ) from exc
 
         self._descriptor = descriptor
-        self._context_tokens = context_tokens
+        self._context_tokens = context
         self._threads = threads
         _log.info("Model ready in %.1fs", time.perf_counter() - started)
 
@@ -177,6 +205,17 @@ class LlamaCppRuntime:
             truncated=choice.get("finish_reason") == "length",
         )
 
+    def count_tokens(self, text: str) -> int:
+        """Exact token count in the loaded model's vocabulary.
+
+        Raises when no model is loaded, which is the honest answer: the budget
+        then uses its own estimate rather than a count from a tokenizer that
+        does not exist.
+        """
+        if self._llm is None:
+            raise ModelUnavailableError(detail="count_tokens() before load()")
+        return len(self._llm.tokenize(text.encode("utf-8"), add_bos=False))  # type: ignore[attr-defined]
+
     def unload(self) -> None:
         if self._llm is None:
             return
@@ -187,7 +226,16 @@ class LlamaCppRuntime:
         except Exception:
             _log.warning("Error while closing the model", exc_info=True)
         finally:
+            # Dropped before the collect, not after: `gc.collect()` while this
+            # attribute still referenced the Llama object would walk the heap
+            # and free nothing. The collect is here rather than sprinkled
+            # around the codebase because this is the one place where letting
+            # go of a single Python object releases a gigabyte of native
+            # allocation, and the ggml arenas are freed by the finalizer.
             self._llm = None
+            import gc
+
+            gc.collect()
             _log.info("Model unloaded")
 
     def describe(self) -> dict[str, object]:

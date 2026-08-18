@@ -30,7 +30,7 @@
 #
 #       llama-cpp-python   ~9 MB    runtime + ggml DLLs      bundled
 #       vosk               ~52 MB   runtime + libvosk.dll    bundled
-#       Qwen3-4B GGUF      ~2.4 GB  weights                  NOT bundled
+#       Qwen3-1.7B GGUF    ~1.0 GB  weights                  NOT bundled
 #       vosk-model-small   ~50 MB   acoustic model           NOT bundled
 #
 #   Both models are user-supplied and live in the *data* directory

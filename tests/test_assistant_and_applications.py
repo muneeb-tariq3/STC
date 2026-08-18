@@ -40,6 +40,7 @@ UI = ROOT / "ui"
 @pytest.mark.parametrize("page_id,source", [
     ("assistant", "AssistantPage.qml"),
     ("applications", "ApplicationsPage.qml"),
+    ("commands", "CommandsPage.qml"),
 ])
 def test_new_pages_are_registered_everywhere(page_id, source):
     """A page needs four registrations, and missing any one fails differently.
@@ -591,6 +592,11 @@ def test_find_by_name_reuses_a_supplied_window_list(monkeypatch):
 @pytest.mark.parametrize("page,permitted", [
     ("AssistantPage.qml", {"WEB_SEARCH"}),
     ("ApplicationsPage.qml", {"OPEN_APPLICATION", "CLOSE_APPLICATION"}),
+    # The commands guide issues *nothing* directly. Its "Test" button submits
+    # the example's text to the ordinary interpreter, which is the whole point:
+    # a page that demonstrates commands by calling actions behind the
+    # interpreter's back would be demonstrating something else.
+    ("CommandsPage.qml", set()),
 ])
 def test_a_page_can_only_issue_the_actions_it_is_for(page, permitted):
     """Both pages sit next to the Windows layer, which is exactly where a
@@ -636,7 +642,7 @@ def test_the_new_pages_hardcode_no_colours():
     """Components are checked by the architecture suite; pages are not, and
     these two carry status tints that are easy to write as raw hex."""
     hex_colour = re.compile(r'"#[0-9a-fA-F]{6}"')
-    for name in ("AssistantPage.qml", "ApplicationsPage.qml"):
+    for name in ("AssistantPage.qml", "ApplicationsPage.qml", "CommandsPage.qml"):
         source = (UI / "Stc" / "Pages" / name).read_text(encoding="utf-8")
         assert not hex_colour.findall(source), f"{name} hard-codes a colour"
 

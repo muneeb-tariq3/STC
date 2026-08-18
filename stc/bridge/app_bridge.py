@@ -90,7 +90,7 @@ class AppBridge(BridgeObject):
         for event in (Event.MODEL_LOADING, Event.MODEL_READY,
                       Event.MODEL_UNLOADED, Event.MODEL_FAILED):
             events.subscribe(event, self._on_model_event)
-        for event in (Event.VOICE_LISTENING, Event.VOICE_STOPPED):
+        for event in (Event.VOICE_LISTENING, Event.VOICE_STOPPED, Event.VOICE_PIPELINE):
             events.subscribe(event, self._on_voice_event)
         events.subscribe(Event.VOICE_PARTIAL, self._on_voice_partial)
         events.subscribe(Event.RESOURCE_MODE_CHANGED, self._on_resource_mode)
@@ -223,6 +223,28 @@ class AppBridge(BridgeObject):
     @guarded
     def stopVoice(self) -> None:
         self._voice.stop()
+
+    @Slot(str, result=bool)
+    @guarded(default=False)
+    def copyToClipboard(self, text: str) -> bool:
+        """Put a command on the clipboard.
+
+        In the bridge because this is the layer allowed to touch Qt, and
+        because the alternative QML idiom — an off-screen `TextEdit` that is
+        selected and copied — builds a text document and a selection model to
+        move forty characters.
+
+        Qt owns the buffer; nothing is retained here.
+        """
+        if not text:
+            return False
+        from PySide6.QtGui import QGuiApplication
+
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is None:  # pragma: no cover - no display
+            return False
+        clipboard.setText(text)
+        return True
 
     @Slot()
     @guarded

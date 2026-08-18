@@ -15,8 +15,9 @@ from stc.commands.vocabulary import Action
 from stc.core.config import IntelligenceConfig
 from stc.core.errors import IntelligenceError, ResourceExhaustedError
 from stc.core.logging_setup import get_logger
+from stc.intelligence.context_budget import count_tokens, fit
 from stc.intelligence.model_manager import ModelManager
-from stc.intelligence.prompts import build_examples_block, build_system_prompt, build_user_prompt
+from stc.intelligence.prompts import build_prompt_variants, build_user_prompt
 from stc.intelligence.runtime import GenerationRequest
 from stc.intelligence.schema import parse_model_output
 from stc.models.command import CommandSource
@@ -25,6 +26,20 @@ _log = get_logger("services.intelligence")
 
 
 class IntelligenceService:
+    """Turns one sentence into one intent, and keeps nothing.
+
+    **There is no conversation state here, and that is a memory decision as
+    much as a design one.** Every call builds exactly two messages — a system
+    prompt and the user's sentence — from scratch, so the context cost of the
+    thousandth command is identical to the first. A rolling chat history would
+    grow without limit inside a 1024-token window, and the first thing it
+    would push out is the action catalogue.
+
+    Rebuilding the system prompt per call is deliberate for a second reason:
+    it embeds today's date, and a prompt cached across midnight resolves
+    "tomorrow" to the wrong day.
+    """
+
     def __init__(self, manager: ModelManager, config: IntelligenceConfig) -> None:
         self._manager = manager
         self._config = config
@@ -55,15 +70,29 @@ class IntelligenceService:
         if not prompt_text.strip():
             return self._unknown(raw_text, normalized)
 
-        request = GenerationRequest(
-            system_prompt=self._system_prompt(),
-            user_prompt=build_user_prompt(
-                prompt_text,
-                suppress_thinking=(
-                    self._manager.descriptor.supports_thinking and not self._config.thinking
-                ),
+        user_prompt = build_user_prompt(
+            prompt_text,
+            suppress_thinking=(
+                self._manager.descriptor.supports_thinking and not self._config.thinking
             ),
-            max_tokens=self._config.max_output_tokens,
+        )
+        # The budget is consulted *before* the prompt is built, which is the
+        # only order that works: a prompt assembled first and measured
+        # afterwards has already been paid for. `fit` then renders the richest
+        # catalogue that leaves room for the sentence and the answer.
+        budget = self._manager.budget()
+        counter = self._manager.token_counter()
+        system_prompt, _ = fit(
+            build_prompt_variants(),
+            budget,
+            reserved=count_tokens(user_prompt, counter),
+            counter=counter,
+        )
+
+        request = GenerationRequest(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=budget.output_tokens,
             temperature=self._config.temperature,
             json_only=True,
         )
@@ -86,14 +115,6 @@ class IntelligenceService:
         return Intent.from_model_payload(
             payload, raw_input=raw_text, normalized=normalized
         )
-
-    def _system_prompt(self) -> str:
-        """System prompt plus few-shot examples, rebuilt per call.
-
-        Rebuilding is deliberate: the prompt embeds today's date, and a prompt
-        cached across midnight resolves "tomorrow" to the wrong day.
-        """
-        return f"{build_system_prompt()}\nExamples:\n{build_examples_block()}"
 
     @staticmethod
     def _unknown(raw_text: str, normalized: str) -> Intent:

@@ -47,35 +47,59 @@ class IntelligenceConfig:
     """Local SLM runtime settings. See docs/AI_QWEN.md."""
 
     enabled: bool = True
-    model_id: str = "qwen3-4b-instruct-2507-q4_k_m"
-    context_tokens: int = 8192
-    """Default context window. May be reduced at runtime under memory pressure."""
+    model_id: str = "qwen3-1.7b-q4_k_m"
+    context_tokens: int = 1024
+    """The context window. **1024 is the ceiling, not merely the default** —
+    `intelligence.context_budget.clamp_context` is the only path by which any
+    number here reaches llama.cpp, and it cannot be raised from a settings
+    file or an environment variable. The KV cache is the one allocation that
+    scales without bound, and parsing one sentence into one small JSON object
+    has no honest use for more."""
 
-    min_context_tokens: int = 2048
-    max_output_tokens: int = 256
-    """Intent JSON is small; a hard cap prevents runaway generation."""
+    min_context_tokens: int = 1024
+    """The floor a load may fall back to under memory pressure — equal to the
+    ceiling, deliberately.
+
+    Measured: halving the window to 512 saves 58 MB of 2003 and costs real
+    accuracy, because the prompt has to drop to its lean rendering to fit. STC
+    would rather refuse a load than serve a worse answer for 3% of the
+    footprint. See `runtime.policy.REDUCED_CONTEXT_RATIO`.
+
+    The lean prompt variants are kept regardless: the catalogue grows every
+    time an action is added, and `context_budget.fit` degrading gracefully is
+    what stops that growth from silently truncating the prompt one day."""
+
+    max_output_tokens: int = 192
+    """Intent JSON is ~40 tokens; a hard cap prevents runaway generation.
+    Reduced from 256 because at a 1024-token window every token reserved for
+    the answer is a token the action catalogue cannot use."""
 
     temperature: float = 0.2
     threads: int = 0
     """0 means: choose at runtime from physical core count."""
 
     thinking: bool = False
-    """Reasoning traces are off for routine commands."""
+    """Reasoning traces are off for routine commands.
+
+    Qwen3-1.7B is a *hybrid* model, so this is enforced rather than assumed:
+    `prompts.THINKING_SUPPRESSION` prefixes each call with `/no_think`. Left
+    on, the model would spend most of a 1024-token window deliberating about a
+    sentence that needs no deliberation."""
 
     idle_unload_seconds: int = 300
     """Unload model weights after this much inactivity."""
 
     load_timeout_seconds: int = 120
-    required_free_ram_mb: int = 5400
+    required_free_ram_mb: int = 2100
     """Refuse a full-context load if less than this is available; degrade
     instead.
 
-    Measured, not guessed: a real 8K load of Qwen3-4B Q4_K_M peaks at 5387 MB
-    resident (see `ModelDescriptor.ram_estimate_mb`). The previous 3400 would
-    green-light a load on a machine with 3.5 GB free, which then needs 5.4 GB —
-    and an 8 GB machine that starts swapping a 4B model is indistinguishable
-    from a hang. The reduced-context path needs ~4.5 GB and is gated separately
-    in `ResourcePolicy.may_load_model`."""
+    Measured, not guessed: a real 1024-token load of Qwen3-1.7B Q4_K_M peaks
+    at ~1.9 GB resident (see `ModelDescriptor.ram_estimate_mb` and
+    docs/AI_QWEN.md §9), and the headroom above that is what stops the machine
+    reaching the gate and the swap file at the same moment. The 5400 that
+    stood here was measured for Qwen3-4B at 8K and would now refuse a load on
+    a machine with twice the memory the model actually needs."""
 
 
 @dataclass(slots=True)

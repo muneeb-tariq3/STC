@@ -16,6 +16,7 @@ from stc.commands.vocabulary import Action
 from stc.core.config import IntelligenceConfig, ResourceConfig
 from stc.core.errors import UnsafeCommandError
 from stc.core.events import EventBus
+from stc.intelligence.context_budget import MAX_CONTEXT_TOKENS
 from stc.intelligence.model_manager import ModelManager, ModelState
 from stc.intelligence.model_registry import MODELS, describe
 from stc.intelligence.prompts import build_system_prompt
@@ -179,18 +180,31 @@ def test_service_degrades_instead_of_raising(tmp_path):
 
 # --- resource policy --------------------------------------------------------
 
-def test_context_shrinks_under_pressure():
+def test_the_context_ceiling_holds_whatever_the_mode():
+    """1024 is a ceiling, not a default, so no mode may exceed it.
+
+    This test used to assert that DEGRADED halves the window. It no longer
+    does, and the reason is a measurement rather than a preference: at 1024
+    tokens the KV cache is 58 MB of a 2003 MB load, so halving it saves under
+    3% while forcing the prompt down to its lean rendering. The degradation
+    ladder is now threads, then refusal, then unload — and what has to be
+    guarded here is that nothing anywhere can hand out more than the ceiling.
+    """
     config = IntelligenceConfig()
     policy = ResourcePolicy(ResourceMonitor(), ResourceConfig(), config)
 
-    policy._mode = ResourceMode.NORMAL
-    assert policy.effective_context(8192) == 8192
+    for mode in (ResourceMode.NORMAL, ResourceMode.DEGRADED, ResourceMode.UNKNOWN):
+        policy._mode = mode
+        assert policy.effective_context(8192) <= MAX_CONTEXT_TOKENS, (
+            f"{mode.value} handed out more than the ceiling"
+        )
+        assert policy.effective_context(999_999) <= MAX_CONTEXT_TOKENS
 
-    policy._mode = ResourceMode.DEGRADED
-    assert policy.effective_context(8192) == 4096
+    policy._mode = ResourceMode.NORMAL
+    assert policy.effective_context(8192) == MAX_CONTEXT_TOKENS
 
     policy._mode = ResourceMode.CRITICAL
-    assert policy.effective_context(8192) == 0
+    assert policy.effective_context(8192) == 0, "a critical machine loads nothing"
 
 
 def test_ram_estimate_matches_a_real_measured_load():
@@ -235,7 +249,11 @@ def test_the_load_gate_covers_what_a_load_actually_costs():
 
 
 def test_a_machine_with_too_little_memory_is_refused(monkeypatch):
-    """The 8 GB promise is that STC degrades, not that it always loads."""
+    """The 8 GB promise is that STC degrades, not that it always loads.
+
+    The thresholds are derived from the config rather than written in, so this
+    keeps testing the *behaviour* when a model is swapped and the numbers move.
+    """
     from stc.runtime.monitor import ResourceSnapshot
 
     class Monitor:
@@ -253,16 +271,18 @@ def test_a_machine_with_too_little_memory_is_refused(monkeypatch):
             return 2
 
     ai = IntelligenceConfig()
+    gate = ai.required_free_ram_mb
 
-    plenty = ResourcePolicy(Monitor(6500), ResourceConfig(), ai).may_load_model()
+    plenty = ResourcePolicy(Monitor(gate * 3), ResourceConfig(), ai).may_load_model()
     assert plenty.allowed and plenty.context_tokens == ai.context_tokens
 
-    tight = ResourcePolicy(Monitor(4800), ResourceConfig(), ai).may_load_model()
-    assert tight.allowed and tight.context_tokens == ai.min_context_tokens, (
-        "a machine with room for a small context should get one"
-    )
+    # Just inside the reduced branch: enough for a load, not for the headroom
+    # a full-confidence one asks for.
+    tight = ResourcePolicy(Monitor(gate - 30), ResourceConfig(), ai).may_load_model()
+    assert tight.allowed, "a machine with room for a load should get one"
+    assert tight.context_tokens <= MAX_CONTEXT_TOKENS
 
-    cramped = ResourcePolicy(Monitor(3000), ResourceConfig(), ai).may_load_model()
+    cramped = ResourcePolicy(Monitor(gate // 2), ResourceConfig(), ai).may_load_model()
     assert not cramped.allowed, "a load that would swap must be refused"
     assert cramped.reason
 

@@ -8,30 +8,40 @@ the entire variable cost**, and this is how that cost is kept under control.
 
 ## 1. Budget
 
+**Target: the whole application plus the local AI workload inside 3.0–3.2 GB.**
+Measured end-to-end, it lands at **2.06 GB**.
+
 **Measured** on the development machine (Python 3.12, PySide6 6.11, 1440×900
-window, model installed but not loaded):
+window):
 
 | Stage | Resident set |
 |---|---|
 | After startup, before first paint | **90 MB** |
 | Idle, window painted | **147 MB** |
-| Idle, +3 s (steady state) | **148 MB** |
-| Idle, offscreen backend (no scene graph) | **73 MB** / 83 MB after warm-up |
-| Qwen3-4B Q4_K_M @ 8K, when loaded | **+~5.3 GB (measured)** |
-| Qwen3-4B Q4_K_M @ 2K, when loaded | +~4.4 GB (measured) |
-| Vosk small English, when listening | +~50 MB |
+| Idle, offscreen backend (no scene graph) | **73 MB** |
+| VAD listening (no speech) | **+0 MB** — measured over 9 s of audio, no growth |
+| Vosk small English, while transcribing | **+134 MB** (released at the end of the utterance) |
+| Qwen3-1.7B Q4_K_M @ 1024, loaded | **+~1.93 GB (measured)** |
+| **Peak, application + model** | **2061 MB (measured)** |
+| After the model is released | **109 MB** |
 
-> **Corrected after measurement.** The 2.9 GB figure for a loaded model was an
-> estimate, and it was wrong by 2.5 GB: a real 8K load peaks at 5387 MB. The
-> load gate (`required_free_ram_mb`) was raised from 3400 to 5400 to match, so
-> an 8 GB machine now degrades to a 2K context or refuses the load, instead of
-> being green-lit into swap. `tests/test_intelligence.py` pins the estimate to
-> the measurement so the two cannot drift apart again.
+> **Two corrections after measurement, both in the same direction.**
+>
+> The 4B model was documented at 5387 MB peak — accurate, and 2.5 GB more than
+> the estimate it replaced. Switching to Qwen3-1.7B at a 1024-token window
+> brings that to 2003 MB, and the whole application to 2061 MB.
+>
+> Vosk was documented at "+~50 MB". It is **134 MB** measured. That makes the
+> VAD gate in front of it worth considerably more than the original design
+> assumed, and it is why the speech model is now loaded on detected speech
+> rather than on "start listening".
 
-The offscreen row is the same application with the GPU scene graph absent. It
-is listed because it separates the two costs cleanly: ~73 MB is Python, Qt and
-the QML engine; the remaining ~65 MB is the rendered scene. Only the second
-scales with window size.
+**The three heavy workloads are sequential, never concurrent.** VAD runs alone
+until someone speaks; the speech model loads then and is released when the
+utterance ends; and if the command escalates, the audio path is torn down
+*before* the language model loads. The peak is therefore the largest single
+stage plus the application, not the sum of all three. See
+[VOICE.md](VOICE.md) §2.
 
 ### Startup
 
@@ -111,10 +121,20 @@ caller.
 
 | Mode | Trigger | Effect |
 |---|---|---|
-| `NORMAL` | > 1200 MB free, CPU < 85% | Full 8K context |
-| `DEGRADED` | ≤ 1200 MB free **or** CPU ≥ 85% | Context halved to 4K; inference limited to 1 thread; new loads discouraged |
+| `NORMAL` | > 1200 MB free, CPU < 85% | Full 1024-token context |
+| `DEGRADED` | ≤ 1200 MB free **or** CPU ≥ 85% | Inference limited to 1 thread; new loads discouraged |
 | `CRITICAL` | ≤ 600 MB free | **Model unloaded immediately**; new loads refused |
-| `UNKNOWN` | `psutil` unavailable | Conservative: minimum context |
+| `UNKNOWN` | `psutil` unavailable | Conservative: loads are gated as if degraded |
+
+**Context is no longer the first lever, and that is a measurement rather than a
+preference.** Halving the window from 1024 to 512 saves 58 MB of 2003 — under
+3% — and forces the prompt to its lean rendering, which measurably worsens the
+answer. `min_context_tokens` therefore equals the ceiling, and the ladder is
+threads, then refusal, then unload. See [AI_QWEN.md](AI_QWEN.md) §9.
+
+The 1024-token ceiling itself is not a mode at all: `core.limits.clamp_context`
+is the only path to a context size, so no mode, settings file or environment
+variable can exceed it.
 
 Degradation is **staged**: shrink context, then refuse new loads, then unload.
 STC never lets the machine start swapping — on a modest SSD that is
@@ -160,11 +180,20 @@ application fails to allocate.
 
 | Pool | Workers | Runs |
 |---|---|---|
-| `stc-io` | 4 | Repository reads, exports, Start Menu scan |
+| `stc-io` | **physical cores, clamped to 2–4** | Repository reads, exports, Start Menu scan |
 | `stc-heavy` | **1** | Model loading and inference |
+| `stc-voice` | 1 (only while listening) | Audio capture and voice activity detection |
 
-One heavy worker is a hard limit: two concurrent 4B passes on an 8 GB machine
-is an out-of-memory kill.
+The IO pool was a flat 4. On the two-core baseline that is four threads
+contending for two cores with the UI thread and the inference worker —
+oversubscription that costs context switches and buys nothing, because this
+pool's work is short and mostly waiting. It is now sized from **physical**
+cores and clamped to 2–4: never fewer than two, so one long read cannot block
+everything else, and never more than four, because beyond that the constraint
+is the database write lock rather than the queue.
+
+One heavy worker is a hard limit: two concurrent model passes on an 8 GB
+machine is an out-of-memory kill.
 
 Inference threads = physical cores, dropping to 1 under `DEGRADED`. A core is
 reserved for the rest of the system only on quad-core machines and above.
@@ -177,6 +206,14 @@ was really for.
 
 **Inference is never continuous.** There is no background loop, no speculative
 generation, no idle "warm-up" pass.
+
+**Nothing expensive runs on the UI thread.** Inference and model loading go to
+`stc-heavy`; command routing, repository reads, backups and the Start Menu scan
+go to `stc-io`; audio capture and voice detection own their own thread. The UI
+thread receives finished results through `BridgeObject.post`, which is also why
+every event-bus handler in the bridge layer hops threads before touching a
+QObject. Restarting the microphone after an inference is queued to a worker for
+the same reason — it reopens a device and may reload an acoustic model.
 
 ---
 
@@ -218,7 +255,15 @@ App.resourceStatus()   # totalRamMb, availableRamMb, cpuPercent,
 App.aiStatus()         # state, contextTokens, estimatedRamMb, installed
 ```
 
-Both are surfaced on the Settings page. `processRamMb` is STC's own resident
-set. The number to watch is its *change* over a session, not its absolute
-value: a steady ~148 MB with the model absent is correct; growth without a
-model load means a leak.
+Both are surfaced on the Settings page, and together on the **Assistant Usage
+& Commands** page, which also shows which of the three stages is currently
+holding memory.
+
+`processRamMb` is STC's own resident set. The number to watch is its *change*
+over a session, not its absolute value: a steady ~148 MB with the model absent
+is correct; growth without a model load means a leak.
+
+The end-to-end figures in §1 were produced by driving the real composition root
+— real router, real database, real GGUF — rather than by loading the model in
+isolation, because the question this budget answers is what the *application*
+costs, not what a model costs.

@@ -18,6 +18,7 @@ _log = get_logger("bridge.navigation")
 PAGES: dict[str, tuple[str, str, bool]] = {
     "dashboard": ("Home", "dashboard", True),
     "assistant": ("Assistant", "auto_awesome", True),
+    "commands": ("Commands", "menu_book", True),
     "projects": ("Projects", "folder_open", True),
     "tasks": ("Tasks", "task_alt", True),
     "calendar": ("Calendar", "calendar_month", True),

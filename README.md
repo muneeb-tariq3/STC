@@ -8,7 +8,7 @@ to your browser) and **Applications** (open a program, or ask a running one to
 close).
 
 **Everything runs locally.** SQLite on disk, offline speech recognition, and a
-local Qwen3-4B model. No server, no cloud, no account, no network dependency at
+local Qwen3-1.7B model. No server, no cloud, no account, no network dependency at
 runtime.
 
 ---
@@ -16,7 +16,7 @@ runtime.
 ## Stack
 
 Python 3.12+ · PySide6 · Qt Quick / QML · SQLite · Vosk (offline speech) ·
-Qwen3-4B via llama.cpp (local inference)
+Qwen3-1.7B via llama.cpp (local inference)
 
 Not used, by design: React, Tauri, Electron, Flask, Django, FastAPI, REST APIs,
 any cloud backend, any paid API.
@@ -69,7 +69,7 @@ falls back to Segoe UI and icons render as blanks — see
 | `stc/repositories/` | **All SQL** |
 | `stc/services/` | Business logic |
 | `stc/commands/` | The command pipeline |
-| `stc/intelligence/` | Local Qwen3-4B |
+| `stc/intelligence/` | Local Qwen3-1.7B |
 | `stc/voice/` | Offline speech |
 | `stc/winint/` | Windows integration |
 | `stc/runtime/` | Resource monitoring and policy |

@@ -61,6 +61,10 @@ class Event(str, Enum):
     VOICE_PARTIAL = "voice.partial"
     VOICE_FINAL = "voice.final"
     VOICE_STOPPED = "voice.stopped"
+    VOICE_PIPELINE = "voice.pipeline"
+    """The audio/command sequence moved on — idle, listening, transcribing,
+    processing, responding. Read by the assistant guide; nothing depends on it
+    to function."""
 
     # runtime health
     RESOURCE_MODE_CHANGED = "runtime.resource_mode_changed"

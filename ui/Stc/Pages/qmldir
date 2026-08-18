@@ -1,6 +1,7 @@
 module Stc.Pages
 DashboardPage 1.0 DashboardPage.qml
 AssistantPage 1.0 AssistantPage.qml
+CommandsPage 1.0 CommandsPage.qml
 ApplicationsPage 1.0 ApplicationsPage.qml
 ProjectsPage 1.0 ProjectsPage.qml
 TasksPage 1.0 TasksPage.qml
