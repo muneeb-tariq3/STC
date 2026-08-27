@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from stc.core.errors import IntelligenceError, ModelUnavailableError
+from stc.core.limits import MAX_CHAT_CONTEXT_TOKENS, MIN_CONTEXT_TOKENS
 from stc.core.logging_setup import get_logger
-from stc.intelligence.context_budget import clamp_context
 from stc.intelligence.model_registry import ModelDescriptor
 
 _log = get_logger("intelligence.runtime")
@@ -26,7 +26,7 @@ BATCH_TOKENS = 256
 
 @dataclass(slots=True)
 class GenerationRequest:
-    """One generation. Short by construction — this is intent parsing."""
+    """One generation. Short by construction."""
 
     system_prompt: str
     user_prompt: str
@@ -36,6 +36,35 @@ class GenerationRequest:
     stop: list[str] = field(default_factory=lambda: ["</s>", "<|im_end|>"])
     json_only: bool = True
     """Ask the runtime to constrain output to a JSON object where supported."""
+
+    raw_prompt: str = ""
+    """A fully-formed prompt string, bypassing the chat template.
+
+    Empty for every ordinary call, and the chat path is the one caller that
+    fills it. The reason is specific: the R1 distillation's own template opens
+    an assistant turn with `<think>`, so the model spends its whole token
+    budget reasoning and a 160-token answer is 160 tokens of deliberation with
+    the actual reply never reached. Building the prompt ourselves lets the
+    reasoning block be opened *and closed* before the model writes a word.
+
+    See `chat_prompts.build_raw_prompt`. When set, `system_prompt`,
+    `user_prompt` and `history` are ignored — they are what produced it."""
+
+    history: tuple[tuple[str, str], ...] = ()
+    """Prior (user, assistant) exchanges, oldest first.
+
+    **Empty for every intent-parsing call, and that is a design guarantee
+    rather than a habit.** `IntelligenceService` builds exactly two messages
+    and never touches this field -- there is an architecture test asserting
+    it -- so the context cost of the thousandth command is identical to the
+    first, and no amount of use can push the action catalogue out of a
+    1024-token window.
+
+    The conversational path is the one caller that fills it, because a chatbot
+    with no memory of the last sentence is not a chatbot. Its growth is bounded
+    twice over, by `ChatConfig.history_turns` and by
+    `chat_prompts.fit_history`, which drops the oldest exchanges rather than
+    letting llama.cpp silently drop the front of the prompt."""
 
 
 @dataclass(slots=True)
@@ -125,10 +154,15 @@ class LlamaCppRuntime:
 
         import time
 
-        # The ceiling is applied here as well as in the manager. This is the
-        # last place a number can be wrong before it becomes an allocation,
-        # and llama.cpp sizes the KV cache from it without asking twice.
-        context = clamp_context(context_tokens)
+        # A last bound before the number becomes an allocation -- llama.cpp
+        # sizes the KV cache from it without asking twice. The bound is the
+        # *larger* of the two product ceilings on purpose: the per-role clamp
+        # already happened in `ModelManager._clamp`, and re-applying the
+        # intent model's 1024 here silently halved every conversational
+        # window. That bug shipped as far as a real load reporting `ctx 2048`
+        # from the manager and `contextTokens: 1024` from the runtime in the
+        # same breath, which is exactly how it was caught.
+        context = max(MIN_CONTEXT_TOKENS, min(int(context_tokens), MAX_CHAT_CONTEXT_TOKENS))
 
         # A batch larger than the window allocates compute buffers for tokens
         # that can never be resident. Prompts here are a few hundred tokens,
@@ -155,7 +189,11 @@ class LlamaCppRuntime:
                 use_mlock=False,     # never pin: pinning on 8 GB invites OOM
                 logits_all=False,
                 verbose=False,
-                chat_format=descriptor.chat_format,
+                # None means "use the template inside the GGUF". Forcing a
+                # format onto a model that ships its own produces a prompt the
+                # model was never trained on, and the only symptom is worse
+                # answers -- no error, nothing in the log.
+                chat_format=descriptor.chat_format or None,
             )
         except Exception as exc:
             raise IntelligenceError(
@@ -174,13 +212,21 @@ class LlamaCppRuntime:
 
         import time
 
+        if request.raw_prompt:
+            return self._complete(request)
+
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": request.system_prompt}
+        ]
+        for past_user, past_assistant in request.history:
+            messages.append({"role": "user", "content": past_user})
+            messages.append({"role": "assistant", "content": past_assistant})
+        messages.append({"role": "user", "content": request.user_prompt})
+
         started = time.perf_counter()
         try:
             response = self._llm.create_chat_completion(  # type: ignore[attr-defined]
-                messages=[
-                    {"role": "system", "content": request.system_prompt},
-                    {"role": "user", "content": request.user_prompt},
-                ],
+                messages=messages,
                 max_tokens=request.max_tokens,
                 temperature=request.temperature,
                 top_p=request.top_p,
@@ -200,6 +246,33 @@ class LlamaCppRuntime:
 
         return GenerationResult(
             text=text.strip(),
+            tokens_generated=int(usage.get("completion_tokens", 0)),
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            truncated=choice.get("finish_reason") == "length",
+        )
+
+    def _complete(self, request: GenerationRequest) -> GenerationResult:
+        """Raw completion against a prompt we formatted ourselves."""
+        import time
+
+        started = time.perf_counter()
+        try:
+            response = self._llm.create_completion(  # type: ignore[union-attr]
+                prompt=request.raw_prompt,
+                max_tokens=request.max_tokens,
+                temperature=request.temperature,
+                top_p=request.top_p,
+                stop=request.stop,
+            )
+        except Exception as exc:
+            raise IntelligenceError(
+                "The local assistant couldn't answer that.", detail=str(exc)
+            ) from exc
+
+        choice = response["choices"][0]
+        usage = response.get("usage") or {}
+        return GenerationResult(
+            text=(choice.get("text") or "").strip(),
             tokens_generated=int(usage.get("completion_tokens", 0)),
             duration_ms=int((time.perf_counter() - started) * 1000),
             truncated=choice.get("finish_reason") == "length",

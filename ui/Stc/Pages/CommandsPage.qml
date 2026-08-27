@@ -32,7 +32,7 @@ import Stc.Theme
 PageScaffold {
     id: root
 
-    title: "Assistant Usage & Commands"
+    title: "Support & Commands"
     subtitle: "What the assistant understands, and what it costs to run. Everything on this page happens on this machine."
 
     // --- catalogue -----------------------------------------------------------
@@ -56,6 +56,10 @@ PageScaffold {
     readonly property bool modelEnabled: ai.enabled === true
     readonly property bool modelLoaded: ai.state === "ready"
 
+    property var capabilities: []
+    property var surfaces: []
+    property bool showAllCapabilities: false
+
     Component.onCompleted: {
         commands = Commands.catalogue();
         categories = Commands.commandCategories();
@@ -64,6 +68,11 @@ PageScaffold {
 
     function refreshStatus() {
         ai = App.aiStatus();
+        // Both come from `vocabulary.SPECS`, the same table the dispatcher
+        // verifies its coverage against. Nothing on this page is a second
+        // hand-maintained list of what STC can do.
+        capabilities = Commands.capabilities();
+        surfaces = Commands.surfaces();
         voice = App.voiceStatus();
         resources = App.resourceStatus();
     }
@@ -125,10 +134,15 @@ PageScaffold {
         // pushing the page sideways. `Layout.preferredWidth: 0` is what makes
         // the wrap happen: a Flow reports its *unwrapped* total as its
         // implicit width, and a layout that believed it would grow the whole
-        // page past the window.
+        // page past the window. `Layout.maximumWidth` is the part that keeps
+        // that true after a *later* resize too -- see the comment on Card's
+        // own header in Stc/Components/Card.qml for why preferredWidth/
+        // minimumWidth alone are not enough here.
         Flow {
             Layout.fillWidth: true
             Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             Layout.preferredHeight: implicitHeight
             spacing: Theme.space.md
 
@@ -137,13 +151,15 @@ PageScaffold {
             // window. At the default width they sit four across.
             StatCard {
                 width: 200
-                label: "Model"
-                // The figure is the parameter count; the name belongs in the
-                // caption. `value` renders at headline-lg, where "Qwen3-1.7B"
-                // elides to "Qwen3-…" and tells the reader nothing.
-                value: root.ai.parameters || "1.7B"
-                caption: "Qwen3 · " + (root.ai.quantization || "Q4_K_M") + " · "
-                         + (root.modelInstalled ? "installed" : "not installed")
+                label: "Understanding"
+                // What the user can act on is whether the machine can think
+                // about a sentence at all -- not which model does it, how
+                // many parameters it has, or how it was quantised. Those are
+                // in the log for whoever needs them.
+                value: root.modelInstalled ? "On device" : "Rules only"
+                caption: root.modelInstalled
+                         ? (root.modelLoaded ? "ready" : "loaded when needed")
+                         : "built-in phrasings"
                 iconName: "neurology"
                 iconColor: root.modelInstalled ? Theme.successText : Theme.textSubtle
             }
@@ -187,8 +203,17 @@ PageScaffold {
         // The three workloads, and whether each is holding memory. The whole
         // point of the sequence is that these are rarely on together, so
         // showing them side by side is showing the design working.
-        RowLayout {
+        //
+        // A Flow, not a RowLayout: three badges plus a button do not fit one
+        // row under ~620px, and a RowLayout can only clip or overflow, never
+        // wrap. `Layout.maximumWidth` re-clamps this on every later resize --
+        // see the comment on Card's header in Stc/Components/Card.qml.
+        Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
+            Layout.preferredHeight: implicitHeight
             spacing: Theme.space.sm
 
             StcText {
@@ -212,8 +237,6 @@ PageScaffold {
                     : "neutral"
             }
 
-            Item { Layout.fillWidth: true }
-
             StcButton {
                 text: "Settings"
                 variant: "ghost"
@@ -224,6 +247,9 @@ PageScaffold {
 
         StcText {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             text: root.modelInstalled && root.modelEnabled
                   ? "Speech detection releases the microphone and the speech model before the "
                     + "language model loads, so the two never hold memory at the same time. "
@@ -466,6 +492,157 @@ PageScaffold {
     }
 
     // ======================================================================
+    // What each surface can do
+    // ======================================================================
+    Card {
+        Layout.fillWidth: true
+        title: "Assistant and Titan"
+        subtitle: "Two ways in. The same actions, the same checks."
+        iconName: "compare_arrows"
+
+        Repeater {
+            model: root.surfaces
+
+            Surface {
+                id: surfaceRow
+                required property var modelData
+
+                Layout.fillWidth: true
+                elevation: 0
+                radius: Theme.radius.base
+                color: Theme.surfaceLow
+                borderColor: Theme.borderSubtle
+                implicitHeight: surfaceBody.implicitHeight + Theme.space.md * 2
+
+                ColumnLayout {
+                    id: surfaceBody
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: Theme.space.md
+                    spacing: Theme.space.xs
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.space.sm
+
+                        Icon {
+                            name: surfaceRow.modelData.icon
+                            size: 18
+                            color: Theme.primary
+                        }
+
+                        StcText {
+                            text: surfaceRow.modelData.name
+                            variant: "body-sm"
+                            font.weight: Font.Medium
+                        }
+                    }
+
+                    StcText {
+                        Layout.fillWidth: true
+                        text: surfaceRow.modelData.summary
+                        variant: "label-md"
+                        muted: true
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                    }
+
+                    Repeater {
+                        model: surfaceRow.modelData.points
+
+                        StcText {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            text: "· " + modelData
+                            variant: "label-md"
+                            subtle: true
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ======================================================================
+    // Every action, with its real arguments
+    // ======================================================================
+    Card {
+        Layout.fillWidth: true
+        title: "Every supported action"
+        subtitle: root.capabilities.length + " actions, generated from the command "
+                  + "registry — not a list maintained by hand."
+        iconName: "checklist"
+
+        Repeater {
+            // Ten is enough to show the shape without turning the page into a
+            // reference manual; the rest are one click away.
+            model: root.showAllCapabilities
+                   ? root.capabilities
+                   : root.capabilities.slice(0, 10)
+
+            RowLayout {
+                id: capRow
+                required property var modelData
+
+                Layout.fillWidth: true
+                spacing: Theme.space.sm
+
+                StcText {
+                    Layout.preferredWidth: 190
+                    Layout.minimumWidth: 120
+                    text: capRow.modelData.label
+                    variant: "label-md"
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+
+                StcText {
+                    Layout.fillWidth: true
+                    // "!" marks required and "?" optional, the same notation
+                    // the interpreter's own catalogue uses.
+                    text: {
+                        var parts = [];
+                        if (capRow.modelData.required.length > 0)
+                            parts.push("needs " + capRow.modelData.required.join(", "));
+                        if (capRow.modelData.optional.length > 0)
+                            parts.push("optional " + capRow.modelData.optional.join(", "));
+                        return parts.length > 0 ? parts.join(" · ") : "no arguments";
+                    }
+                    variant: "label-md"
+                    subtle: true
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+
+                Badge {
+                    label: "asks first"
+                    tone: "warning"
+                    visible: capRow.modelData.confirms === true
+                }
+
+                Badge {
+                    label: "button only"
+                    tone: "neutral"
+                    visible: capRow.modelData.byRequest === false
+                }
+            }
+        }
+
+        StcButton {
+            text: root.showAllCapabilities
+                  ? "Show fewer"
+                  : "Show all " + root.capabilities.length
+            variant: "ghost"
+            compact: true
+            visible: root.capabilities.length > 10
+            onClicked: root.showAllCapabilities = !root.showAllCapabilities
+        }
+    }
+
+    // ======================================================================
     // Pro tips
     // ======================================================================
     Card {
@@ -483,8 +660,9 @@ PageScaffold {
                 + "“finish that thing” finds nothing and says so.",
                 "Missing information is asked for, never invented. If a command comes back "
                 + "with a question, add the missing part and press Enter again.",
-                "The context window is 1024 tokens and nothing is remembered between "
-                + "commands, so there is no benefit to setting the scene first.",
+                "The Assistant remembers nothing between commands, so there is no "
+                + "benefit to setting the scene first. Titan does keep the last "
+                + "few turns, which is why follow-ups work there and not here.",
                 "Prefer a supported command to a description of one. The list above is the "
                 + "whole vocabulary — anything outside it is answered honestly rather than "
                 + "guessed at.",
@@ -622,7 +800,7 @@ PageScaffold {
             return "";
         switch (result.data.source) {
         case "deterministic": return "Matched by rule";
-        case "model":         return ai.displayName || "Local model";
+        case "model":         return "Worked out on this PC";
         case "ui":            return "Direct";
         default:              return "";
         }

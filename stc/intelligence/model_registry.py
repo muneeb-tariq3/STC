@@ -11,7 +11,25 @@ see ``scripts/fetch_model.py`` and ``docs/AI_QWEN.md``.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
+
+
+class ModelRole(str, Enum):
+    """What a model is for. STC runs at most one of each, and normally none.
+
+    The two roles are not interchangeable and never share an instance: the
+    assistant model turns a sentence into an `Intent` and stops, while the
+    chatbot model writes prose and can reach nothing at all. Keeping the
+    distinction in the type is what makes "which model is loaded, and why" a
+    question with exactly one answer.
+    """
+
+    ASSISTANT = "assistant"
+    """Intent extraction for the action pipeline."""
+
+    CHATBOT = "chatbot"
+    """Conversation, explanation and recommendation. Executes nothing."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +60,28 @@ class ModelDescriptor:
     disabled; false for the *-Instruct-2507 line, which never emits it."""
 
     chat_format: str
+    """The prompt template. Empty means "use the template embedded in the
+    GGUF", which is the right answer for any model whose template STC does not
+    positively know -- forcing ChatML onto a model that wants something else
+    produces confident nonsense with no error anywhere."""
+
+    role: ModelRole = ModelRole.ASSISTANT
+    """Which of STC's two jobs this model is catalogued for. A descriptor is
+    only ever selected for its own role, so a chat model cannot be handed to
+    the intent pipeline by editing one setting."""
+
+    persona: str = ""
+    """Which Titan persona a CHATBOT-role descriptor answers as: "fast" or
+    "ultra". Empty for an ASSISTANT-role descriptor, which has no persona --
+    it is never shown to the user at all. See `TITAN_PERSONAS`."""
+
+    supports_code: bool = False
+    """Whether this persona may answer with a fenced code block. Titan Fast
+    trades that off for speed; a wrong-but-confident code answer from a 1.7B
+    model at chat temperature is worse than a page that says to switch to
+    Ultra. `ChatService` is what actually enforces this -- the flag is data,
+    the refusal is behaviour."""
+
     license: str = "Apache-2.0"
 
     runtime_overhead_mb: int = 1850
@@ -158,9 +198,99 @@ QWEN3_1_7B = ModelDescriptor(
     chat_format="chatml",
 )
 
+# ---------------------------------------------------------------------------
+# The conversational model
+# ---------------------------------------------------------------------------
+
+# DeepSeek-R1-Distill-Qwen-1.5B is the chatbot. It is a reasoning distillation
+# onto the Qwen2.5-1.5B architecture, which matters twice over: it explains and
+# recommends far better than a 1.5B base model, and it emits a <think> block
+# unless told otherwise. STC both asks it not to (chat_prompts) and strips one
+# if it appears (responses.strip_reasoning), because on this hardware a
+# reasoning trace costs more than the answer and the user never sees it.
+#
+# Chosen over a second Qwen for one reason: it is the smallest model in reach
+# that gives a useful answer to "what is a good way to organise this project",
+# which is the question the Chatbot page exists to answer. At Q4_K_M it is
+# 1.1 GB of weights, so the pair is never both resident on the baseline
+# machine -- which is what the arbiter enforces rather than hopes for.
+DEEPSEEK_R1_DISTILL_QWEN_1_5B = ModelDescriptor(
+    id="deepseek-r1-distill-qwen-1.5b-q4_k_m",
+    display_name="DeepSeek-R1-Distill-Qwen-1.5B (Q4_K_M)",
+    repo="unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF",
+    filename="DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+    quantization="Q4_K_M",
+    parameters="1.5B",
+    file_size_mb=1118,
+    weights_ram_mb=1118,
+    # Derived from the architecture rather than fitted to a measurement, and
+    # the difference is stated rather than hidden. Qwen2.5-1.5B is 28 layers
+    # with 2 KV heads of 128 dimensions, so one token of KV cache costs
+    # 28 x 2 x 128 x 2 (K and V) x 2 bytes = 28 KiB, i.e. ~29 MB per 1K
+    # tokens. That is a quarter of Qwen3-1.7B's measured 113 MB/1K, and the
+    # reason is visible in the numbers: this model has 2 KV heads where that
+    # one has 8.
+    #
+    # The overhead is the single estimate here. It is taken from the measured
+    # 831 MB of Qwen3-1.7B, which shares the 151936-token vocabulary that
+    # sizes the largest compute buffer, and rounded down for the smaller
+    # hidden dimension. An underestimate cannot get STC past its ceiling --
+    # the resource manager measures the real process before and after every
+    # load -- it can only cause a load to be attempted that a measurement
+    # then has to catch.
+    kv_cache_mb_per_1k=29,
+    runtime_overhead_mb=800,
+    default_context=2048,
+    max_context=131072,
+    supports_thinking=True,
+    # Empty rather than "chatml": the R1 distillations ship their own template
+    # inside the GGUF -- a User/Assistant pair with their own markers, not
+    # ChatML roles -- and llama.cpp uses it when none is forced.
+    chat_format="",
+    role=ModelRole.CHATBOT,
+    persona="ultra",
+    supports_code=True,
+    license="MIT",
+)
+
+# Titan Fast: the same Qwen3-1.7B weights as the intent model, catalogued a
+# second time under the CHATBOT role. Reusing the file rather than adding a
+# download is the point -- STC already has these weights on disk for Agent's
+# intent pipeline, and Titan Fast is "the small model, for conversation
+# instead of classification," not a third thing to fetch. A distinct id is
+# what lets `describe()` keep its one rule (a descriptor is only ever chosen
+# for its own role) without special-casing this one model.
+QWEN3_1_7B_CHAT = ModelDescriptor(
+    id="qwen3-1.7b-q4_k_m-chat",
+    display_name="Qwen3-1.7B (Q4_K_M) -- chat persona",
+    repo=QWEN3_1_7B.repo,
+    filename=QWEN3_1_7B.filename,
+    quantization=QWEN3_1_7B.quantization,
+    parameters=QWEN3_1_7B.parameters,
+    file_size_mb=QWEN3_1_7B.file_size_mb,
+    weights_ram_mb=QWEN3_1_7B.weights_ram_mb,
+    kv_cache_mb_per_1k=QWEN3_1_7B.kv_cache_mb_per_1k,
+    runtime_overhead_mb=QWEN3_1_7B.runtime_overhead_mb,
+    # The chat ceiling (`core.limits.clamp_chat_context`), not the intent
+    # ceiling: this descriptor is only ever loaded by a `ChatModelManager`,
+    # which clamps through that path regardless of `default_context` here.
+    default_context=2048,
+    max_context=QWEN3_1_7B.max_context,
+    supports_thinking=QWEN3_1_7B.supports_thinking,
+    chat_format=QWEN3_1_7B.chat_format,
+    role=ModelRole.CHATBOT,
+    persona="fast",
+    supports_code=False,
+    license=QWEN3_1_7B.license,
+)
+
+
 MODELS: dict[str, ModelDescriptor] = {
     model.id: model
-    for model in (QWEN3_4B_INSTRUCT_2507, QWEN3_4B_HYBRID, QWEN3_1_7B)
+    for model in (
+        QWEN3_4B_INSTRUCT_2507, QWEN3_4B_HYBRID, QWEN3_1_7B,
+        DEEPSEEK_R1_DISTILL_QWEN_1_5B, QWEN3_1_7B_CHAT,
+    )
 }
 
 DEFAULT_MODEL_ID = QWEN3_1_7B.id
@@ -169,17 +299,66 @@ for them, but the default is the one that fits the 3 GB budget with the
 application, the speech engine and the operating system all resident."""
 
 
-def describe(model_id: str) -> ModelDescriptor:
-    """Look up a model, falling back to the default with a warning."""
+DEFAULT_CHAT_MODEL_ID = QWEN3_1_7B_CHAT.id
+"""The conversational default: Titan Fast. Separate from `DEFAULT_MODEL_ID`
+because the fallback for an unrecognised chat model id must itself be a chat
+model -- falling back to the intent-role descriptor would put a JSON-emitting
+prompt behind a chat window and produce a failure that looks like a bad model
+rather than a bad setting."""
+
+DEFAULTS: dict[ModelRole, str] = {
+    ModelRole.ASSISTANT: DEFAULT_MODEL_ID,
+    ModelRole.CHATBOT: DEFAULT_CHAT_MODEL_ID,
+}
+
+TITAN_PERSONAS: dict[str, str] = {
+    "fast": QWEN3_1_7B_CHAT.id,
+    "ultra": DEEPSEEK_R1_DISTILL_QWEN_1_5B.id,
+}
+"""Persona name -> the CHATBOT-role model id that answers as it. The only
+place these two ids are named together; a caller wanting "the model behind
+Titan Ultra" asks here, never by importing a descriptor constant directly, so
+the mapping stays the one thing that has to change if a persona's model does."""
+
+DEFAULT_PERSONA = "fast"
+"""Titan opens on the small, fast model. Ultra is a deliberate choice made
+after a conversation has started, not the default cost of opening the page."""
+
+
+def persona_for(model_id: str) -> str:
+    """Which persona a CHATBOT-role model id answers as, or "" if none."""
     model = MODELS.get(model_id)
-    if model is not None:
-        return model
+    return model.persona if model is not None else ""
+
+
+def describe(model_id: str, role: ModelRole = ModelRole.ASSISTANT) -> ModelDescriptor:
+    """Look up a model for a role, falling back within that role.
+
+    A model catalogued for the other role is refused rather than accepted. The
+    two prompts are not interchangeable, and the failure from crossing them is
+    silent: the intent parser would receive prose and report that the model
+    produced nothing usable.
+    """
     from stc.core.logging_setup import get_logger
 
-    get_logger("intelligence.registry").warning(
-        "Unknown model id %r; falling back to %s", model_id, DEFAULT_MODEL_ID
-    )
-    return MODELS[DEFAULT_MODEL_ID]
+    model = MODELS.get(model_id)
+    if model is not None and model.role is role:
+        return model
+
+    log = get_logger("intelligence.registry")
+    if model is not None:
+        log.warning(
+            "Model %r is catalogued for the %s role, not %s; using %s",
+            model_id, model.role.value, role.value, DEFAULTS[role],
+        )
+    else:
+        log.warning("Unknown model id %r; falling back to %s", model_id, DEFAULTS[role])
+    return MODELS[DEFAULTS[role]]
+
+
+def for_role(role: ModelRole) -> list[ModelDescriptor]:
+    """Every model catalogued for a role."""
+    return [model for model in MODELS.values() if model.role is role]
 
 
 def installed(models_dir: Path) -> list[ModelDescriptor]:

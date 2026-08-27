@@ -39,3 +39,28 @@ def clamp_context(requested: int) -> int:
     if requested <= 0:
         return MAX_CONTEXT_TOKENS
     return max(MIN_CONTEXT_TOKENS, min(int(requested), MAX_CONTEXT_TOKENS))
+
+
+MAX_CHAT_CONTEXT_TOKENS = 2048
+"""Hard ceiling on the *conversational* window. Also unraisable.
+
+A second ceiling rather than a larger single one, because the two workloads
+are not the same shape and sharing a number would mean the looser of them
+setting the limit for both. Intent parsing is one sentence in and one small
+JSON object out, and 1024 tokens is generous for it. A conversation carries
+the last few turns, and at 1024 it would spend its whole window on history and
+answer from a truncated brief.
+
+The extra 1024 tokens cost about 30 MB of KV cache on the conversational model
+— its architecture is 2 KV heads over 28 layers, i.e. ~28 KB per token — which
+is a rounding error next to the weights. That measured cheapness is the whole
+justification; if the number were expensive the answer would have been to
+shorten the history instead.
+"""
+
+
+def clamp_chat_context(requested: int) -> int:
+    """The only path by which a conversational context size reaches a runtime."""
+    if requested <= 0:
+        return MAX_CHAT_CONTEXT_TOKENS
+    return max(MIN_CONTEXT_TOKENS, min(int(requested), MAX_CHAT_CONTEXT_TOKENS))

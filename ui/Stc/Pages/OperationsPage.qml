@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Stc.Components
 import Stc.Theme
@@ -223,131 +224,149 @@ PageScaffold {
                 variant: "headline-md"
             }
 
-            // header row
-            RowLayout {
+            // The six columns need ~570px at their stated widths -- narrower
+            // than that, this scrolls horizontally rather than crushing a
+            // column unreadable. See tests/pages/test_every_page_layout.py.
+            ScrollView {
+                id: ledgerScroll
                 Layout.fillWidth: true
-                spacing: Theme.space.md
+                Layout.preferredHeight: ledgerRows.implicitHeight
+                visible: root.visibleOperations.length > 0
+                clip: true
+                ScrollBar.vertical.policy: ScrollBar.AlwaysOff
 
-                StcText { Layout.preferredWidth: 96; text: "Date";     variant: "label-md"; subtle: true }
-                StcText { Layout.fillWidth: true;    text: "Entry";    variant: "label-md"; subtle: true }
-                StcText { Layout.preferredWidth: 140; text: "Category"; variant: "label-md"; subtle: true }
-                StcText {
-                    Layout.preferredWidth: 130
-                    text: "Amount"
-                    variant: "label-md"
-                    subtle: true
-                    horizontalAlignment: Text.AlignRight
-                }
-                StcText { Layout.preferredWidth: 100; text: "Status"; variant: "label-md"; subtle: true }
-                Item { Layout.preferredWidth: 72 }
-            }
+                ColumnLayout {
+                    id: ledgerRows
+                    width: Math.max(ledgerScroll.width, 618)
+                    spacing: Theme.space.sm
 
-            Divider { Layout.fillWidth: true }
-
-            Repeater {
-                model: root.visibleOperations
-
-                Rectangle {
-                    id: entryRow
-                    required property var modelData
-
-                    Layout.fillWidth: true
-                    implicitHeight: 48
-                    radius: Theme.radius.base
-                    antialiasing: true
-                    color: entryHover.hovered ? Theme.surfaceHover : "transparent"
-
-                    Behavior on color {
-                        ColorAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
-                    }
-
-                    HoverHandler { id: entryHover }
-
+                    // header row
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.space.xs
-                        anchors.rightMargin: Theme.space.xs
+                        Layout.fillWidth: true
                         spacing: Theme.space.md
 
-                        StcText {
-                            Layout.preferredWidth: 96
-                            text: entryRow.modelData.occurredOn || ""
-                            variant: "body-sm"
-                            muted: true
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-
-                            StcText {
-                                Layout.fillWidth: true
-                                text: entryRow.modelData.title || ""
-                                variant: "body-sm"
-                                font.weight: Font.Medium
-                            }
-                            StcText {
-                                Layout.fillWidth: true
-                                text: entryRow.modelData.projectName || ""
-                                variant: "label-md"
-                                subtle: true
-                                visible: text !== ""
-                            }
-                        }
-
-                        StcText {
-                            Layout.preferredWidth: 140
-                            text: entryRow.modelData.category || "—"
-                            variant: "body-sm"
-                            muted: true
-                        }
-
-                        // Numbers right-aligned and tinted by direction, as the
-                        // design's cashflow table shows.
+                        StcText { Layout.preferredWidth: 96; text: "Date";     variant: "label-md"; subtle: true }
+                        StcText { Layout.fillWidth: true;    text: "Entry";    variant: "label-md"; subtle: true }
+                        StcText { Layout.preferredWidth: 140; text: "Category"; variant: "label-md"; subtle: true }
                         StcText {
                             Layout.preferredWidth: 130
-                            text: entryRow.modelData.amountDisplay || "—"
-                            variant: "body-sm"
+                            text: "Amount"
+                            variant: "label-md"
+                            subtle: true
                             horizontalAlignment: Text.AlignRight
-                            font.weight: Font.Medium
-                            color: entryRow.modelData.amountMinor === null
-                                   || entryRow.modelData.amountMinor === undefined
-                                   ? Theme.textMuted
-                                 : entryRow.modelData.isInflow ? Theme.successText
-                                 : Theme.dangerText
                         }
+                        StcText { Layout.preferredWidth: 100; text: "Status"; variant: "label-md"; subtle: true }
+                        Item { Layout.preferredWidth: 72 }
+                    }
 
-                        Badge {
-                            Layout.preferredWidth: 100
-                            Layout.alignment: Qt.AlignVCenter
-                            label: entryRow.modelData.statusLabel || ""
-                            tone: entryRow.modelData.statusTone || "neutral"
-                        }
+                    Divider { Layout.fillWidth: true }
 
-                        RowLayout {
-                            Layout.preferredWidth: 72
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: 0
-                            opacity: entryHover.hovered ? 1 : 0
+                    Repeater {
+                        model: root.visibleOperations
 
-                            Behavior on opacity {
-                                NumberAnimation {
-                                    duration: Theme.durationNormal; easing.type: Theme.easing
+                        Rectangle {
+                            id: entryRow
+                            required property var modelData
+
+                            Layout.fillWidth: true
+                            implicitHeight: 48
+                            radius: Theme.radius.base
+                            antialiasing: true
+                            color: entryHover.hovered ? Theme.surfaceHover : "transparent"
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
+                            }
+
+                            HoverHandler { id: entryHover }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: Theme.space.xs
+                                anchors.rightMargin: Theme.space.xs
+                                spacing: Theme.space.md
+
+                                StcText {
+                                    Layout.preferredWidth: 96
+                                    text: entryRow.modelData.occurredOn || ""
+                                    variant: "body-sm"
+                                    muted: true
                                 }
-                            }
 
-                            IconButton {
-                                iconName: "edit"
-                                iconSize: 18
-                                tooltip: "Edit"
-                                onClicked: root.openEdit(entryRow.modelData)
-                            }
-                            IconButton {
-                                iconName: "delete"
-                                iconSize: 18
-                                tooltip: "Delete"
-                                iconColor: hovered ? Theme.danger : Theme.textMuted
-                                onClicked: root.askDelete(entryRow.modelData)
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+
+                                    StcText {
+                                        Layout.fillWidth: true
+                                        text: entryRow.modelData.title || ""
+                                        variant: "body-sm"
+                                        font.weight: Font.Medium
+                                    }
+                                    StcText {
+                                        Layout.fillWidth: true
+                                        text: entryRow.modelData.projectName || ""
+                                        variant: "label-md"
+                                        subtle: true
+                                        visible: text !== ""
+                                    }
+                                }
+
+                                StcText {
+                                    Layout.preferredWidth: 140
+                                    text: entryRow.modelData.category || "—"
+                                    variant: "body-sm"
+                                    muted: true
+                                }
+
+                                // Numbers right-aligned and tinted by direction, as the
+                                // design's cashflow table shows.
+                                StcText {
+                                    Layout.preferredWidth: 130
+                                    text: entryRow.modelData.amountDisplay || "—"
+                                    variant: "body-sm"
+                                    horizontalAlignment: Text.AlignRight
+                                    font.weight: Font.Medium
+                                    color: entryRow.modelData.amountMinor === null
+                                           || entryRow.modelData.amountMinor === undefined
+                                           ? Theme.textMuted
+                                         : entryRow.modelData.isInflow ? Theme.successText
+                                         : Theme.dangerText
+                                }
+
+                                Badge {
+                                    Layout.preferredWidth: 100
+                                    Layout.alignment: Qt.AlignVCenter
+                                    label: entryRow.modelData.statusLabel || ""
+                                    tone: entryRow.modelData.statusTone || "neutral"
+                                }
+
+                                RowLayout {
+                                    Layout.preferredWidth: 72
+                                    Layout.alignment: Qt.AlignVCenter
+                                    spacing: 0
+                                    opacity: entryHover.hovered ? 1 : 0
+
+                                    Behavior on opacity {
+                                        NumberAnimation {
+                                            duration: Theme.durationNormal; easing.type: Theme.easing
+                                        }
+                                    }
+
+                                    IconButton {
+                                        iconName: "edit"
+                                        iconSize: 18
+                                        tooltip: "Edit"
+                                        onClicked: root.openEdit(entryRow.modelData)
+                                    }
+                                    IconButton {
+                                        iconName: "delete"
+                                        iconSize: 18
+                                        tooltip: "Delete"
+                                        iconColor: hovered ? Theme.danger : Theme.textMuted
+                                        onClicked: root.askDelete(entryRow.modelData)
+                                    }
+                                }
                             }
                         }
                     }

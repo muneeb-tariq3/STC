@@ -68,6 +68,9 @@ class Event(str, Enum):
 
     # runtime health
     RESOURCE_MODE_CHANGED = "runtime.resource_mode_changed"
+    MEMORY_LEVEL_CHANGED = "runtime.memory_level_changed"
+    """STC's own footprint crossed one of the product thresholds. Distinct
+    from RESOURCE_MODE_CHANGED, which is about the machine."""
     NOTIFICATION_RAISED = "runtime.notification"
 
 

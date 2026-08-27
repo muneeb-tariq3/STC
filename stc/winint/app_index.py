@@ -93,6 +93,21 @@ class ApplicationIndex:
         _log.debug("Loaded %d applications from cache", len(self._apps))
         return True
 
+    def release(self) -> int:
+        """Drop the in-memory index, keeping the file it came from.
+
+        Called by the resource manager under memory pressure. It is a pure
+        cache: the next lookup reads the JSON back, which costs a few
+        milliseconds and no rescan. Returns how many entries were released, so
+        the caller can say something truthful about it.
+        """
+        released = len(self._apps)
+        self._apps = []
+        self._loaded = False
+        if released:
+            _log.debug("Released %d indexed applications", released)
+        return released
+
     def rebuild(self) -> int:
         """Rescan the Start Menu. Returns the number of applications found."""
         self._apps = list(self._scan()) if is_windows() else []

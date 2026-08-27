@@ -9,10 +9,12 @@ import Stc.Theme
  * Two inputs that look similar and are deliberately not the same thing:
  *
  *   Ask STC   text -> normalizer -> deterministic resolver -> (only if that
- *             abstains) Qwen3-4B -> structured intent -> validator -> service.
- *             It is not a chatbot. There is no free-form reply, because there
- *             is no path from the model to anything except an `Intent`
- *             dataclass the validator then has to approve.
+ *             abstains) the local intent model -> structured intent ->
+ *             validator -> service. It is not a chatbot: there is no free-form
+ *             reply, because there is no path from the model to anything
+ *             except an `Intent` dataclass the validator then has to approve.
+ *             Conversation lives on its own page, with its own model, and the
+ *             two are never both in memory on ordinary hardware.
  *
  *   Web       text -> WEB_SEARCH -> a URL -> the default browser. The model is
  *             never consulted; a search is not an instruction and paying ten
@@ -25,6 +27,15 @@ import Stc.Theme
  * Both panels correlate their answer by request id: `Commands.resultReady` is
  * a broadcast, and without the token this page would happily render a result
  * belonging to a voice command or to the other panel.
+ *
+ * **This page is disposable and the work it starts is not.** Asking goes
+ * through `Commands.submitFor`, which registers the submission as an
+ * application-level background job. Navigating away destroys this item — the
+ * inference carries on, because it never belonged to the page in the first
+ * place — and when the page is rebuilt it asks `Commands.jobState` what
+ * happened while it was gone: still running, finished with this result, or
+ * nothing to show. That is why there is a `restore()` here and no attempt
+ * anywhere to keep the page alive.
  */
 PageScaffold {
     id: root
@@ -60,10 +71,38 @@ PageScaffold {
         "put a client call in the calendar for Friday afternoon"
     ]
 
+    // The channels this page owns. A channel holds at most one running job,
+    // which is also what stops a second Ask being started while the first is
+    // still running in the background.
+    readonly property string askChannel: "assistant.ask"
+    readonly property string webChannel: "assistant.web"
+
     Component.onCompleted: {
         ai = App.aiStatus();
         webEngine = App.setting("system.search_engine") || "duckduckgo";
+        restore();
         askField.forceActiveFocus();
+    }
+
+    /* Rebuild the view from whatever the background jobs did while this page
+     * did not exist. Called once, on creation: from here on the live
+     * `resultReady` signal keeps it current. */
+    function restore() {
+        var ask = Commands.jobState(root.askChannel);
+        if (ask.exists) {
+            root.askRequest = ask.requestId || 0;
+            root.askText = ask.text || "";
+            askField.text = root.askText;
+            root.askBusy = ask.busy === true;
+            root.askResult = ask.busy ? null : (ask.result || null);
+        }
+
+        var web = Commands.jobState(root.webChannel);
+        if (web.exists) {
+            root.webRequest = web.requestId || 0;
+            root.webBusy = web.busy === true;
+            root.webResult = web.busy ? null : (web.result || null);
+        }
     }
 
     Connections {
@@ -101,6 +140,9 @@ PageScaffold {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             spacing: Theme.space.sm
 
             StcTextField {
@@ -165,6 +207,9 @@ PageScaffold {
         // --- result ----------------------------------------------------------
         Surface {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             visible: root.askResult !== null && !root.askBusy
             elevation: 0
             radius: Theme.radius.base
@@ -182,6 +227,9 @@ PageScaffold {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: parent.width
                     spacing: Theme.space.sm
 
                     Icon {
@@ -192,6 +240,8 @@ PageScaffold {
 
                     StcText {
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        Layout.minimumWidth: 0
                         objectName: "askResultMessage"
                         text: root.askResult ? (root.askResult.message || "Done.") : ""
                         variant: "body-sm"
@@ -239,11 +289,16 @@ PageScaffold {
         // --- empty ------------------------------------------------------------
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             visible: root.askResult === null && !root.askBusy
             spacing: Theme.space.sm
 
             StcText {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
+                Layout.minimumWidth: 0
                 text: "Try one of these"
                 variant: "label-md"
                 muted: true
@@ -256,7 +311,11 @@ PageScaffold {
                 // whole page grows to fit the chips on one line. Stating a
                 // preferred width of zero makes `fillWidth` the only thing
                 // deciding the width, which is what wrapping needs.
+                // `maximumWidth` re-clamps this on a *later* resize too -- see
+                // the comment on Card's header in Stc/Components/Card.qml.
                 Layout.preferredWidth: 0
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: parent.width
                 Layout.preferredHeight: implicitHeight
                 spacing: Theme.space.sm
 
@@ -311,6 +370,9 @@ PageScaffold {
         // --- capability note ---------------------------------------------------
         RowLayout {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             spacing: Theme.space.sm
 
             Icon {
@@ -321,11 +383,12 @@ PageScaffold {
 
             StcText {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
+                Layout.minimumWidth: 0
                 text: root.modelUsable
                       ? "Common phrasings are matched by rule in well under a millisecond. "
-                        + "Anything else goes to " + (root.ai.displayName || "the local model")
-                        + ", which runs entirely on this machine — "
-                        + (root.modelLoaded ? "loaded now." : "loaded on first need.")
+                        + "Anything else is worked out on this machine — "
+                        + (root.modelLoaded ? "ready now." : "nothing is loaded until it's needed.")
                       : root.ai.installed === true
                         ? "The local model is installed but switched off, so only the built-in "
                           + "phrasings are understood. Turn it on under Settings."
@@ -358,6 +421,9 @@ PageScaffold {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             spacing: Theme.space.sm
 
             StcTextField {
@@ -390,9 +456,15 @@ PageScaffold {
             }
         }
 
-        RowLayout {
+        // The label plus the control's 210px floor need ~280px, more than
+        // this card has once the window drops toward 320px, so the label
+        // moves above the control instead of the row overflowing the card.
+        ColumnLayout {
             Layout.fillWidth: true
-            spacing: Theme.space.md
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
+            spacing: Theme.space.xs
 
             StcText {
                 text: "Engine"
@@ -400,32 +472,43 @@ PageScaffold {
                 muted: true
             }
 
-            SegmentedControl {
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredWidth: 320
-                Layout.maximumWidth: 320
-                Layout.minimumWidth: 210
-                options: [
-                    { value: "duckduckgo", label: "DuckDuckGo" },
-                    { value: "google",     label: "Google" },
-                    { value: "bing",       label: "Bing" }
-                ]
-                value: root.webEngine
-                onSelected: function (v) { root.webEngine = v; }
-            }
+                Layout.preferredWidth: 0
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: parent.width
+                spacing: Theme.space.md
 
-            Item { Layout.fillWidth: true }
+                SegmentedControl {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 320
+                    Layout.maximumWidth: 320
+                    Layout.minimumWidth: 210
+                    options: [
+                        { value: "duckduckgo", label: "DuckDuckGo" },
+                        { value: "google",     label: "Google" },
+                        { value: "bing",       label: "Bing" }
+                    ]
+                    value: root.webEngine
+                    onSelected: function (v) { root.webEngine = v; }
+                }
 
-            LoadingState {
-                implicitWidth: 60
-                visible: root.webBusy
-                message: "Opening…"
-                running: root.webBusy
+                Item { Layout.fillWidth: true }
+
+                LoadingState {
+                    implicitWidth: 60
+                    visible: root.webBusy
+                    message: "Opening…"
+                    running: root.webBusy
+                }
             }
         }
 
         Surface {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             visible: root.webResult !== null && !root.webBusy
             elevation: 0
             radius: Theme.radius.base
@@ -449,6 +532,8 @@ PageScaffold {
 
                 StcText {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                    Layout.minimumWidth: 0
                     objectName: "webResultMessage"
                     text: root.webResult ? (root.webResult.message || "Opened.") : ""
                     variant: "body-sm"
@@ -472,6 +557,22 @@ PageScaffold {
     // Actions
     // ======================================================================
 
+    /* Receive a sentence handed over from the Chatbot.
+     *
+     * It goes into the box and stops there, unsent. That is the entire point
+     * of the hand-off: the Chatbot recognised an instruction and offered to
+     * move it here, and the person still presses Ask. Nothing about arriving
+     * on this page runs anything.
+     */
+    function applyPayload(payload) {
+        if (!payload || !payload.text)
+            return;
+        askText = payload.text;
+        askField.text = payload.text;
+        askResult = null;
+        askField.forceActiveFocus();
+    }
+
     function ask() {
         var text = askText.trim();
         if (text === "" || askBusy)
@@ -479,7 +580,8 @@ PageScaffold {
         askResult = null;
         askBusy = true;
         // The full pipeline: rules first, the model only if they abstain.
-        askRequest = Commands.submit(text);
+        // `submitFor` rather than `submit` so the answer outlives this page.
+        askRequest = Commands.submitFor(askChannel, text);
         if (askRequest === 0)
             askBusy = false;
     }
@@ -489,6 +591,9 @@ PageScaffold {
         askField.text = "";
         askResult = null;
         askRequest = 0;
+        // Forgets a *finished* job only; one still running is left alone, so
+        // clearing the box can never lose track of work in flight.
+        Commands.clearJob(askChannel);
         askField.forceActiveFocus();
     }
 
@@ -501,7 +606,7 @@ PageScaffold {
         // WEB_SEARCH directly, never `Commands.submit`: sending the raw text
         // through the interpreter would let a query that happens to read like
         // an instruction ("delete the budget task") become one.
-        webRequest = Commands.runAction("WEB_SEARCH", {
+        webRequest = Commands.runActionFor(webChannel, "WEB_SEARCH", {
             query: query,
             engine: webEngine
         });
@@ -514,6 +619,7 @@ PageScaffold {
         webField.text = "";
         webResult = null;
         webRequest = 0;
+        Commands.clearJob(webChannel);
         webField.forceActiveFocus();
     }
 
@@ -557,7 +663,10 @@ PageScaffold {
             return "";
         switch (result.data.source) {
         case "deterministic": return "Matched by rule";
-        case "model":         return ai.displayName || "Local model";
+        // Deliberately generic. What the user needs to know is whether a
+        // rule answered or the machine had to think about it; which model did
+        // the thinking is not a fact they can act on.
+        case "model":         return "Worked out on this PC";
         case "ui":            return "Direct";
         default:              return "";
         }

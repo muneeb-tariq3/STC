@@ -18,6 +18,7 @@ Button {
     implicitHeight: 36
     padding: 0
     hoverEnabled: true
+    focusPolicy: Qt.StrongFocus
 
     scale: pressed ? 0.92 : 1.0
     Behavior on scale {
@@ -38,6 +39,17 @@ Button {
         size: root.iconSize
         color: root.enabled ? root.iconColor : Theme.textSubtle
         anchors.centerIn: parent
+    }
+
+    // Visible keyboard focus, matching the button and input treatment.
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -2
+        radius: width / 2
+        color: "transparent"
+        border.width: 2
+        border.color: Theme.primary
+        visible: root.visualFocus
     }
 
     ToolTip.visible: tooltip !== "" && hovered

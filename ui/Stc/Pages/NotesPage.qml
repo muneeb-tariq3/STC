@@ -72,19 +72,24 @@ PageScaffold {
     ]
 
     // --- filter --------------------------------------------------------------
-    RowLayout {
+    // The 320px search field alone is most of a 360px window, so the counts
+    // wrap onto their own row instead of the RowLayout pushing them past the
+    // window edge.
+    Flow {
         Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: parent.width
+        Layout.preferredHeight: implicitHeight
         spacing: Theme.space.md
 
         StcTextField {
-            Layout.preferredWidth: 320
+            width: Math.min(320, parent.width)
             placeholderText: "Search notes…"
             iconName: "search"
             text: root.query
             onTextChanged: root.query = text
         }
-
-        Item { Layout.fillWidth: true }
 
         Badge {
             visible: root.pinnedCount > 0
@@ -103,6 +108,9 @@ PageScaffold {
     // --- grid ----------------------------------------------------------------
     GridLayout {
         Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: parent.width
         columns: root.columns
         columnSpacing: Theme.space.md
         rowSpacing: Theme.space.md

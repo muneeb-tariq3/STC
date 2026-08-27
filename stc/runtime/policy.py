@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 from stc.core.config import IntelligenceConfig, ResourceConfig
 from stc.core.limits import clamp_context
@@ -58,6 +59,29 @@ class ResourceMode(str, Enum):
 
     UNKNOWN = "unknown"
     """Measurement unavailable (no psutil). Treated conservatively."""
+
+
+@dataclass(frozen=True, slots=True)
+class ModelDemand:
+    """What one model needs, as the policy has to weigh it.
+
+    A three-field view rather than the config object itself, so the policy
+    stays usable by both model roles without importing either one's settings
+    class. `from_config` accepts anything carrying these names, which is what
+    both `IntelligenceConfig` and `ChatConfig` do.
+    """
+
+    context_tokens: int
+    min_context_tokens: int
+    required_free_ram_mb: int
+
+    @classmethod
+    def from_config(cls, config: Any) -> ModelDemand:
+        return cls(
+            context_tokens=int(config.context_tokens),
+            min_context_tokens=int(config.min_context_tokens),
+            required_free_ram_mb=int(config.required_free_ram_mb),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,8 +135,17 @@ class ResourcePolicy:
 
     # --- decisions -----------------------------------------------------------
 
-    def may_load_model(self) -> LoadDecision:
-        """Decide whether loading the SLM is safe right now."""
+    def may_load_model(self, wants: ModelDemand | None = None) -> LoadDecision:
+        """Decide whether loading a model is safe right now.
+
+        `wants` describes the model asking. It defaults to the intent model,
+        which is the only caller that existed when this method was written;
+        the conversational model passes its own numbers because they are
+        genuinely different — a bigger window over a cheaper KV cache — and
+        deciding for one model using another's requirements would be
+        arithmetic on the wrong figures.
+        """
+        demand = wants or ModelDemand.from_config(self._ai)
         snapshot = self._monitor.sample(force=True)
         mode = self.evaluate()
 
@@ -124,12 +157,12 @@ class ResourcePolicy:
         if mode is ResourceMode.UNKNOWN:
             # Without measurement, allow but at reduced context.
             return LoadDecision(
-                True, self._ai.min_context_tokens,
+                True, demand.min_context_tokens,
                 "Memory can't be measured; using a small context.",
             )
 
         headroom = snapshot.available_ram_mb
-        if headroom < self._ai.required_free_ram_mb:
+        if headroom < demand.required_free_ram_mb:
             # Not enough for the full context, but perhaps enough for a small
             # one — the KV cache is what scales with context, not the weights.
             #
@@ -137,20 +170,20 @@ class ResourcePolicy:
             # at 4519 MB against 5387 MB for 8192, i.e. 84% of the full
             # requirement. A looser threshold would admit loads that then need
             # more memory than was checked for.
-            if headroom >= self._ai.required_free_ram_mb * REDUCED_CONTEXT_RATIO:
+            if headroom >= demand.required_free_ram_mb * REDUCED_CONTEXT_RATIO:
                 return LoadDecision(
-                    True, self._ai.min_context_tokens,
+                    True, demand.min_context_tokens,
                     "Loading with a reduced context to save memory.",
                 )
             return LoadDecision(
                 False, 0,
-                f"I need about {self._ai.required_free_ram_mb} MB free and there's "
+                f"I need about {demand.required_free_ram_mb} MB free and there's "
                 f"{headroom} MB.",
             )
 
-        context = self._ai.context_tokens
+        context = demand.context_tokens
         if mode is ResourceMode.DEGRADED:
-            context = max(self._ai.min_context_tokens, context // 2)
+            context = max(demand.min_context_tokens, context // 2)
             return LoadDecision(True, context, "Loading with a reduced context.")
 
         return LoadDecision(True, context, "")

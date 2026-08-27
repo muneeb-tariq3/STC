@@ -3,8 +3,16 @@ import QtQuick.Layouts
 import Stc.Theme
 
 /*
- * The 56px top bar from the design: search on the left, icon actions on the
- * right, a hairline bottom border, and a level-1 surface.
+ * The 56px top bar from the design: navigation toggle, search on the left,
+ * icon actions on the right, a hairline bottom border, and a level-1 surface.
+ *
+ * `menuVisible` exposes the navigation toggle. The shell turns it on whenever
+ * the sidebar is compact or hidden, so the drawer is reachable at every width
+ * below the full rail.
+ *
+ * The search field is a shortcut to the command palette, and the palette is
+ * one Ctrl+K away, so on narrow windows the field yields its width rather than
+ * crushing the action icons beside it.
  */
 Rectangle {
     id: root
@@ -13,7 +21,9 @@ Rectangle {
     property int notificationCount: 0
     property bool voiceActive: false
     property bool voiceAvailable: false
+    property bool menuVisible: false
 
+    signal menuTriggered()
     signal searchActivated()
     signal notificationsTriggered()
     signal settingsTriggered()
@@ -30,14 +40,25 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: Theme.space.lg
+        anchors.leftMargin: Theme.space.sm
         anchors.rightMargin: Theme.space.lg
-        spacing: Theme.space.md
+        spacing: Theme.space.sm
+
+        IconButton {
+            visible: root.menuVisible
+            iconName: "menu"
+            iconSize: 22
+            tooltip: "Toggle navigation"
+            onClicked: root.menuTriggered()
+            Accessible.name: "Toggle navigation"
+        }
 
         SearchBar {
             Layout.maximumWidth: 420
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
+            Layout.leftMargin: root.menuVisible ? Theme.space.xs : Theme.space.md
+            visible: root.width >= Theme.layout.breakpointSm
             onActivated: root.searchActivated()
         }
 

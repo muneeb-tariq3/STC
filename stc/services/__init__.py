@@ -23,6 +23,7 @@ from stc.services.notification_service import NotificationService
 from stc.services.operation_service import OperationService
 from stc.services.project_service import ProjectService
 from stc.services.reminder_service import ReminderService
+from stc.services.research_service import ResearchService
 from stc.services.resource_service import ResourceService
 from stc.services.schedule_service import ScheduleService
 from stc.services.search_service import SearchService
@@ -40,6 +41,7 @@ __all__ = [
     "OperationService",
     "ProjectService",
     "ReminderService",
+    "ResearchService",
     "ResourceService",
     "ScheduleService",
     "SearchService",

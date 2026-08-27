@@ -168,6 +168,14 @@ class SystemService:
             key=lambda entry: str(entry["title"]).lower(),
         )
 
+    def release_caches(self) -> int:
+        """Give up anything held only to be fast.
+
+        Today that is the application index. The service keeps no other
+        in-memory state, which is why this is one line and not a sweep.
+        """
+        return self._index.release()
+
     def refresh_application_index(self) -> int:
         """Rescan the Start Menu. Slow; always call from a worker thread."""
         return self._index.rebuild()

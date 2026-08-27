@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Stc.Theme
 
 /*
@@ -26,7 +27,12 @@ Rectangle {
     }
     readonly property real _segmentWidth: options.length > 0 ? width / options.length : 0
 
-    implicitWidth: Math.max(280, options.length * 108)
+    // The control stretches to whatever the page gives it; the labels elide
+    // rather than force the window wider. `implicitWidth` is only a fallback
+    // when a page forgets fillWidth.
+    Layout.fillWidth: true
+    Layout.minimumWidth: 0
+    implicitWidth: Math.min(560, Math.max(280, options.length * 108))
     implicitHeight: 36
     radius: Theme.radius.base
     color: Theme.surfaceSunken
@@ -63,15 +69,23 @@ Rectangle {
                 height: root.height
 
                 readonly property bool isSelected: index === root._index
+                // Under ~72px per segment there is no room for the count pill
+                // next to the label, so the pill yields first.
+                readonly property bool showCount: modelData.count !== undefined
+                                                 && modelData.count > 0
+                                                 && root._segmentWidth >= 76
 
-                Row {
+                RowLayout {
                     anchors.centerIn: parent
+                    width: Math.min(implicitWidth, parent.width - Theme.space.sm)
                     spacing: Theme.space.xs
 
                     StcText {
+                        Layout.fillWidth: true
                         text: modelData.label
                         variant: "label-md"
-                        anchors.verticalCenter: parent.verticalCenter
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
                         color: parent.parent.isSelected ? Theme.text
                              : segmentMouse.containsMouse ? Theme.text
                              : Theme.textMuted
@@ -80,12 +94,12 @@ Rectangle {
                     }
 
                     Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: modelData.count !== undefined && modelData.count > 0
+                        Layout.alignment: Qt.AlignVCenter
+                        visible: parent.parent.showCount
                         width: countLabel.implicitWidth + Theme.space.sm
                         height: 16
                         radius: 8
-                        color: parent.parent.parent.isSelected
+                        color: parent.parent.isSelected
                                ? Theme.primarySoft : Theme.surfaceHover
 
                         StcText {
@@ -94,7 +108,7 @@ Rectangle {
                             text: modelData.count !== undefined ? modelData.count : ""
                             variant: "label-md"
                             font.pixelSize: 10
-                            color: parent.parent.parent.parent.isSelected
+                            color: parent.parent.parent.isSelected
                                    ? Theme.textOnPrimarySoft : Theme.textMuted
                         }
                     }

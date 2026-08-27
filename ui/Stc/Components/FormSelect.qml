@@ -33,6 +33,8 @@ ColumnLayout {
     }
 
     Layout.fillWidth: true
+    Layout.preferredWidth: 0
+    Layout.minimumWidth: 0
     spacing: Theme.space.xs
 
     StcText {
@@ -44,6 +46,8 @@ ColumnLayout {
     ComboBox {
         id: box
         Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        Layout.minimumWidth: 0
         implicitHeight: Theme.layout.controlHeight
         model: root.options
         textRole: "label"

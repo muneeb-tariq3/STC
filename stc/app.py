@@ -22,21 +22,25 @@ window closing, from a signal, or from an exception during startup.
 
 from __future__ import annotations
 
+import gc
 import sys
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from PySide6.QtCore import QCoreApplication, QTimer, QUrl
+from PySide6.QtCore import QCoreApplication, QThread, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 
 from stc import __app_id__, __app_name__, __version__
 from stc.bridge.app_bridge import AppBridge
+from stc.bridge.chat_bridge import ChatBridge
 from stc.bridge.command_bridge import CommandBridge
 from stc.bridge.data_bridge import DataBridge
 from stc.bridge.navigation_bridge import NavigationBridge
 from stc.bridge.notification_bridge import NotificationBridge
+from stc.bridge.research_bridge import ResearchBridge
 from stc.bridge.theme_bridge import ThemeBridge
 from stc.commands.dispatcher import CommandDispatcher
 from stc.commands.handlers import build_handlers
@@ -51,9 +55,10 @@ from stc.core.logging_setup import configure_logging, get_logger, install_qt_mes
 from stc.core.workers import WorkerPool
 from stc.db.connection import Database
 from stc.db.migrator import Migrator
-from stc.intelligence.model_manager import ModelManager
+from stc.intelligence.model_manager import ChatModelManager, ModelManager
 from stc.intelligence.responses import ResponseComposer
 from stc.models.base import TIMESTAMP_FORMAT
+from stc.nlp.pipeline import NlpPipeline, VocabularySource
 from stc.repositories import (
     ActivityRepository,
     CommandHistoryRepository,
@@ -65,17 +70,25 @@ from stc.repositories import (
     SettingsRepository,
     TaskRepository,
 )
+from stc.runtime.arbiter import ModelArbiter
+from stc.runtime.jobs import BackgroundJobRegistry
+from stc.runtime.lifecycle_log import LifecycleLog
 from stc.runtime.monitor import ResourceMonitor
 from stc.runtime.policy import ResourcePolicy
+from stc.runtime.resource_manager import MemoryLevel, ResourceManager
 from stc.services.activity_service import ActivityService
 from stc.services.backup_service import BackupService
+from stc.services.chat_service import ChatService
 from stc.services.intelligence_service import IntelligenceService
 from stc.services.note_service import NoteService
 from stc.services.notification_service import NotificationService
+from stc.services.notification_service import Severity as NotificationSeverity
 from stc.services.operation_service import OperationService
 from stc.services.project_service import ProjectService
 from stc.services.reminder_service import ReminderService
+from stc.services.research_service import ResearchService
 from stc.services.resource_service import ResourceService
+from stc.services.retrieval_service import RetrievalService
 from stc.services.schedule_service import ScheduleService
 from stc.services.search_service import SearchService
 from stc.services.settings_service import SettingsService
@@ -88,6 +101,13 @@ _log = get_logger("app")
 HOUSEKEEPING_INTERVAL_MS = 30_000
 """Slow on purpose. Idle-unload and reminder checks do not need to be prompt,
 and a frequent timer would defeat the point of a lightweight footprint."""
+
+MEASUREMENT_DELAY_MS = 400
+"""How long to wait before reading RSS after a page is released.
+
+Qt deletes a destroyed QML item on the event loop's next pass and the
+allocator returns the pages shortly after, so an immediate reading reports the
+memory as still in use. Short enough to stay next to the event in the log."""
 
 LOW_END_RAM_MB = 8192
 """At or below this, reduced motion is enabled by default."""
@@ -106,6 +126,7 @@ class Application:
         self._workers: WorkerPool | None = None
         self._bridges: dict[str, Any] = {}
         self._housekeeping: QTimer | None = None
+        self._resources: ResourceManager | None = None
         self._shutting_down = False
 
     # --- startup -------------------------------------------------------------
@@ -241,6 +262,34 @@ class Application:
                 c.resolve(ResourceMonitor), config.resources, config.intelligence
             ),
         )
+        container.register(LifecycleLog, lambda c: LifecycleLog(config.paths.logs_dir))
+        container.register(
+            ModelArbiter,
+            lambda c: ModelArbiter(
+                config.resources, c.resolve(ResourceMonitor), c.resolve(LifecycleLog)
+            ),
+        )
+        container.register(
+            BackgroundJobRegistry,
+            lambda c: BackgroundJobRegistry(c.resolve(LifecycleLog)),
+        )
+        container.register(
+            ResourceManager,
+            lambda c: ResourceManager(
+                c.resolve(ResourceMonitor),
+                c.resolve(ResourcePolicy),
+                config.resources,
+                c.resolve(LifecycleLog),
+                c.resolve(BackgroundJobRegistry),
+                events=self._events,
+                defer=self._defer_measurement,
+            ),
+        )
+        # Resolved eagerly, unlike everything else here. It is a few hundred
+        # bytes, the navigation bridge needs it before the first page exists,
+        # and a lazily-built memory manager would miss the startup it is
+        # supposed to be measuring.
+        self._resources = container.resolve(ResourceManager)
 
         # services
         container.register(
@@ -299,6 +348,19 @@ class Application:
                 c.resolve(NoteRepository), c.resolve(ResourceRepository),
             ),
         )
+        # The web research subsystem. A lazy factory like everything else, and
+        # the laziness is the point: a session that never opens the Search
+        # page never constructs the service, and the service does not start a
+        # browser until a search is actually run.
+        container.register(
+            ResearchService,
+            lambda c: ResearchService(
+                config.research,
+                config.paths.cache_dir,
+                lifecycle=c.resolve(LifecycleLog),
+                monitor=c.resolve(ResourceMonitor),
+            ),
+        )
         container.register(
             NotificationService, lambda c: NotificationService(self._events)
         )
@@ -322,16 +384,73 @@ class Application:
                 c.resolve(Database), config.paths, c.resolve(ActivityService)
             ),
         )
+        # Two models, one arbiter, and neither is built until something asks
+        # for it. Registering them as factories is what keeps "both unloaded
+        # by default" true even of the *managers*: a session that never opens
+        # the Chatbot never constructs its manager, let alone its weights.
         container.register(
             ModelManager,
             lambda c: ModelManager(
                 config.intelligence, config.paths.models_dir,
                 c.resolve(ResourcePolicy), self._events,
+                resources=c.resolve(ResourceManager),
+                arbiter=c.resolve(ModelArbiter),
             ),
         )
         container.register(
             IntelligenceService,
             lambda c: IntelligenceService(c.resolve(ModelManager), config.intelligence),
+        )
+        container.register(
+            ChatModelManager,
+            lambda c: ChatModelManager(
+                config.chat, config.paths.models_dir,
+                c.resolve(ResourcePolicy), self._events,
+                resources=c.resolve(ResourceManager),
+                arbiter=c.resolve(ModelArbiter),
+            ),
+        )
+        # The local NLP layer. Its fuzzy matcher needs candidate lists that
+        # live behind services, and it sits below the service layer, so the
+        # lists arrive as callables rather than as imports. Each is wrapped so
+        # a vocabulary lookup can never be the reason a command fails.
+        container.register(
+            NlpPipeline,
+            lambda c: NlpPipeline(
+                DeterministicResolver(),
+                VocabularySource(
+                    applications=lambda: [
+                        app.get("name", "")
+                        for app in c.resolve(SystemService).list_applications()
+                    ],
+                    projects=lambda: [
+                        project.name for project in c.resolve(ProjectService).list()
+                    ],
+                    tasks=lambda: [
+                        task.title for task in c.resolve(TaskService).list()
+                    ],
+                ),
+            ),
+        )
+        container.register(
+            RetrievalService,
+            lambda c: RetrievalService(
+                c.resolve(TaskService), c.resolve(ProjectService),
+                c.resolve(ScheduleService), c.resolve(SearchService),
+            ),
+        )
+        container.register(
+            ChatService,
+            lambda c: ChatService(
+                c.resolve(ChatModelManager),
+                config.chat,
+                pipeline=c.resolve(NlpPipeline),
+                retrieval=c.resolve(RetrievalService),
+                # The executor is bound in `_build_pipeline`, once the router
+                # exists. It is deliberately not resolved here: the chat
+                # service must not be able to reach the dispatcher itself.
+                user_name=str(c.resolve(SettingsService).get("app.user_display_name")),
+            ),
         )
         container.register(
             VoiceService,
@@ -354,9 +473,13 @@ class Application:
         "voice.tts_enabled": ("voice", "tts_enabled"),
         "ai.enabled": ("intelligence", "enabled"),
         "ai.idle_unload_seconds": ("intelligence", "idle_unload_seconds"),
+        "chat.enabled": ("chat", "enabled"),
         "system.allow_app_launch": ("windows", "allow_application_launch"),
         "system.allow_app_close": ("windows", "allow_application_close"),
         "system.search_engine": ("windows", "default_search_engine"),
+        "research.enabled": ("research", "enabled"),
+        "research.deep_max_pages": ("research", "deep_max_pages"),
+        "research.browser_idle_seconds": ("research", "browser_idle_seconds"),
     }
 
     def _apply_settings_to_runtime(self) -> None:
@@ -394,6 +517,15 @@ class Application:
                 container.resolve(VoiceService).stop()
             except Exception:
                 _log.exception("Could not stop voice after it was disabled")
+
+        if key == "app.user_display_name" and container.is_constructed(ChatService):
+            container.resolve(ChatService).set_user_name(str(value))
+
+        if key == "chat.enabled" and not value and container.is_constructed(ChatModelManager):
+            try:
+                container.resolve(ChatService).release()
+            except Exception:
+                _log.exception("Could not release the chat model after it was disabled")
 
         if key == "ai.enabled" and not value and container.is_constructed(ModelManager):
             try:
@@ -447,6 +579,14 @@ class Application:
         container.register_instance(ResponseComposer, composer)
         container.register_instance(CommandRouter, router)
 
+        # The Chatbot's route to action, and the only one it has. Binding it
+        # here rather than letting `ChatService` resolve a dispatcher is what
+        # keeps the guarantee mechanical: that module imports nothing it could
+        # execute with, so an action it originates goes through this router --
+        # the same validator, the same coverage check, the same history row --
+        # or it does not happen.
+        container.resolve(ChatService).set_executor(router.handle_intent)
+
         # Voice is wired to the bridge in _build_bridges, not here: spoken and
         # typed input must share one pending-confirmation state, and that state
         # belongs to the bridge.
@@ -471,12 +611,32 @@ class Application:
                 self._workers,
                 self._events,
             ),
-            "Nav": NavigationBridge(str(settings.get("ui.start_page"))),
+            "Nav": NavigationBridge(
+                str(settings.get("ui.start_page")),
+                container.resolve(ResourceManager),
+                container.resolve(ModelArbiter),
+            ),
             # Named ThemeCtl, not Theme: `Theme` is the QML design-token
             # singleton, and a context property of the same name would shadow
             # it everywhere in the UI.
             "ThemeCtl": theme,
-            "Commands": CommandBridge(container.resolve(CommandRouter), self._workers),
+            "Commands": CommandBridge(
+                container.resolve(CommandRouter),
+                self._workers,
+                container.resolve(BackgroundJobRegistry),
+                container.resolve(LifecycleLog),
+            ),
+            # A seventh context property, and a deliberate one: the Chatbot is
+            # a separate page with a separate model and no route to the
+            # dispatcher. Folding it into `Commands` would put the
+            # conversational path one typo away from the action path.
+            "Chat": ChatBridge(
+                container.resolve(ChatService),
+                self._workers,
+                container.resolve(BackgroundJobRegistry),
+                container.resolve(LifecycleLog),
+                self._events,
+            ),
             "Data": DataBridge(
                 container.resolve(TaskService),
                 container.resolve(ProjectService),
@@ -487,6 +647,17 @@ class Application:
                 container.resolve(ActivityService),
                 container.resolve(SearchService),
                 self._events,
+            ),
+            # The Search page's own bridge, and a deliberate eighth context
+            # property. Search reads no records and runs no actions: it opens
+            # a guest browser, reads public pages and ranks them. Folding it
+            # into `Data` would put a network subsystem behind the property
+            # every page uses for its database reads.
+            "Research": ResearchBridge(
+                container.resolve(ResearchService),
+                self._workers,
+                container.resolve(BackgroundJobRegistry),
+                container.resolve(LifecycleLog),
             ),
             "Notifications": NotificationBridge(
                 container.resolve(NotificationService), self._events
@@ -523,6 +694,40 @@ class Application:
             )
 
         commands.spokenReplyRequested.connect(speak)
+
+        # A search that finishes while the user is somewhere else should say
+        # so. The work already survives the page -- this is the other half of
+        # that promise: the user gets told, once, that there is something to
+        # come back to. Wired here rather than inside the bridge because it
+        # crosses two subsystems that must not know about each other, which is
+        # what a composition root is for.
+        research_bridge = self._bridges["Research"]
+        navigation = self._bridges["Nav"]
+
+        def announce_search(payload: dict) -> None:
+            if navigation.currentPage == "search":
+                return  # they are looking at it
+            try:
+                results = int(payload.get("resultCount", 0) or 0)
+                findings = int(payload.get("findingCount", 0) or 0)
+                mode = "Deep Search" if payload.get("mode") == "deep" else "Web Search"
+                if payload.get("error") and not results:
+                    body = str(payload["error"])
+                    severity = NotificationSeverity.WARNING
+                elif findings:
+                    body = f"{findings} finding(s) from {results} page(s)."
+                    severity = NotificationSeverity.SUCCESS
+                else:
+                    body = f"{results} result(s)."
+                    severity = NotificationSeverity.SUCCESS
+                container.resolve(NotificationService).notify(
+                    f"{mode} finished", body, severity,
+                    action="NAVIGATE", payload={"target": "search"},
+                )
+            except Exception:
+                _log.exception("Could not announce a finished search")
+
+        research_bridge.resultsReady.connect(announce_search)
 
         # A finished command is what restores the audio path the model was
         # given. Connected to the bridge's own completion signal rather than
@@ -565,6 +770,7 @@ class Application:
         """Everything that can wait until after the window is on screen."""
         self._bridges["App"].set_ready(True)
         self._events.publish(Event.APP_READY, source="app")
+        self._register_release_hooks()
 
         self._housekeeping = QTimer()
         self._housekeeping.setInterval(HOUSEKEEPING_INTERVAL_MS)
@@ -574,6 +780,86 @@ class Application:
         # Deferred so it cannot delay first paint.
         QTimer.singleShot(2000, self._deferred_warmup)
         _log.info("Startup complete")
+
+    def _register_release_hooks(self) -> None:
+        """Tell the resource manager what STC is willing to give up.
+
+        Order of sacrifice, cheapest first: compiled QML for pages nobody is
+        looking at, the Start Menu index (which is a disk cache anyway), the
+        Python heap, and — only at CRITICAL — the model.
+
+        Nothing here can cancel work. The model hook checks `is_busy` and
+        declines rather than interrupting a generation, and no hook touches
+        the job registry at all.
+        """
+        assert self._resources is not None
+        container = self._container
+
+        def trim_qml_cache() -> None:
+            # Frees the compiled form of pages that are no longer instantiated.
+            # Safe at any time: the next visit recompiles, costing milliseconds.
+            if self._engine is not None:
+                self._engine.trimComponentCache()
+
+        def drop_application_index() -> None:
+            if container.is_constructed(SystemService):
+                container.resolve(SystemService).release_caches()
+
+        def collect_garbage() -> None:
+            gc.collect()
+
+        def release_model() -> None:
+            """Release whichever models are resident, and interrupt none.
+
+            Both roles are considered, because under pressure the question is
+            not "which model is the current page's" but "what can be given
+            back". A model mid-generation is kept: freeing weights under a
+            running inference is a crash, and waiting for it here would freeze
+            the UI thread this hook runs on.
+            """
+            for key in (ModelManager, ChatModelManager):
+                if not container.is_constructed(key):
+                    continue
+                manager = container.resolve(key)
+                if manager.is_busy:
+                    _log.info("Model kept: a %s generation is in flight", manager.role.value)
+                    continue
+                manager.unload(reason="memory pressure", blocking=False)
+
+        def close_search_browser() -> None:
+            """Give back Chromium, unless a search is still using it.
+
+            The single largest thing STC can release: a guest browser with a
+            page open costs a few hundred megabytes, and between searches it
+            is doing nothing at all. `release` declines while a search is in
+            flight, which keeps the rule that a release never cancels work.
+            """
+            if container.is_constructed(ResearchService):
+                container.resolve(ResearchService).release()
+
+        self._resources.register_release("search-browser", close_search_browser)
+        self._resources.register_release("qml-component-cache", trim_qml_cache)
+        self._resources.register_release("application-index", drop_application_index)
+        self._resources.register_release("python-heap", collect_garbage)
+        self._resources.register_release("model", release_model, MemoryLevel.CRITICAL)
+
+    def _defer_measurement(self, measure: Callable[[], None]) -> None:
+        """Take an "after" reading once Qt has actually freed things.
+
+        A page destroyed by the Loader is deleted on the event loop's next
+        pass, so RSS read in the same call stack still contains it. A short
+        delay is the difference between a log that records the release and one
+        that records the intention to release.
+
+        Off the UI thread there is no event loop to schedule on, so the
+        measurement is taken immediately — the model path, which is the only
+        caller that can be off-thread, frees synchronously anyway.
+        """
+        qt = self._qt
+        if qt is None or QThread.currentThread() is not qt.thread():
+            measure()
+            return
+        QTimer.singleShot(MEASUREMENT_DELAY_MS, measure)
 
     def _deferred_warmup(self) -> None:
         """Background chores once the UI is interactive."""
@@ -659,6 +945,30 @@ class Application:
             except Exception:
                 _log.exception("Model housekeeping failed")
 
+        if container.is_constructed(ChatModelManager):
+            try:
+                container.resolve(ChatService).tick()
+            except Exception:
+                _log.exception("Chat model housekeeping failed")
+
+        # Closes the guest browser once it has been idle. Cheap and silent
+        # when no search has ever run: the service is not constructed until
+        # the Search page asks for one.
+        if container.is_constructed(ResearchService):
+            try:
+                container.resolve(ResearchService).tick()
+            except Exception:
+                _log.exception("Search housekeeping failed")
+
+        # Retries a release that was deferred because the model was mid-request
+        # when its page was left. Without this, a request that outlived its
+        # page would leave its model resident until the idle timer noticed.
+        if container.is_constructed(ModelArbiter):
+            try:
+                container.resolve(ModelArbiter).tick()
+            except Exception:
+                _log.exception("Model arbitration failed")
+
         try:
             policy = container.resolve(ResourcePolicy)
             previous = policy.mode
@@ -669,6 +979,14 @@ class Application:
                 )
         except Exception:
             _log.exception("Resource evaluation failed")
+
+        # The machine's headroom is above; this is STC's own footprint against
+        # the product ceiling, and it is what releases caches under pressure.
+        try:
+            if self._resources is not None:
+                self._resources.evaluate()
+        except Exception:
+            _log.exception("Memory evaluation failed")
 
     def _reminder_tick(self) -> None:
         """Announce anything now due.
@@ -749,6 +1067,15 @@ class Application:
         if self._housekeeping is not None:
             self._housekeeping.stop()
 
+        # Jobs are cancelled here and only here: shutdown is the one moment at
+        # which abandoning the user's work is the correct thing to do, and the
+        # log should say so rather than leaving them looking like they ran for
+        # ever.
+        if self._container.is_constructed(BackgroundJobRegistry):
+            abandoned = self._container.resolve(BackgroundJobRegistry).cancel_all()
+            if abandoned:
+                _log.info("Cancelled %d background job(s) at shutdown", abandoned)
+
         # Tear the UI down first. QML bindings hold references to the bridges,
         # and they re-evaluate while the window is being destroyed — if the
         # bridges were released first, every binding would log a TypeError
@@ -762,7 +1089,7 @@ class Application:
 
         # Then: stop producers, then the pools they submit to, then the
         # database everything writes through.
-        for service in (VoiceService, IntelligenceService):
+        for service in (VoiceService, IntelligenceService, ChatService, ResearchService):
             if self._container.is_constructed(service):
                 try:
                     self._container.resolve(service).shutdown()

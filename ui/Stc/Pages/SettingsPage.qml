@@ -138,13 +138,16 @@ PageScaffold {
     Card {
         Layout.fillWidth: true
         title: "Local assistant"
-        subtitle: "Qwen3-4B, running on this machine. Nothing is sent anywhere."
+        subtitle: "Understands commands that aren't an exact match. Runs on this machine; nothing is sent anywhere."
         iconName: "neurology"
 
         Divider { Layout.fillWidth: true }
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
             spacing: Theme.space.md
 
             Badge {
@@ -163,7 +166,13 @@ PageScaffold {
 
             StcText {
                 Layout.fillWidth: true
-                text: root.aiStatus.displayName || root.aiStatus.modelId || ""
+                Layout.preferredWidth: 0
+                Layout.minimumWidth: 0
+                // Where it runs, not what it is. A user deciding whether to
+                // leave this on needs to know it is local and roughly what it
+                // costs; the model's name and quantisation are in the log for
+                // whoever is actually debugging one.
+                text: "On this computer"
                 variant: "body-sm"
                 muted: true
             }
@@ -182,12 +191,12 @@ PageScaffold {
             // A packaged install cannot pip-install anything, so it is told
             // where to put the file instead of how to build an environment.
             text: App.isPackaged
-                  ? "The model file is not present. STC works without it — commands "
-                    + "still run on the deterministic path. To add it, put "
-                    + (root.aiStatus.modelId || "the Qwen3-4B GGUF") + ".gguf in:\n"
+                  ? "The language file this needs is not installed. STC works without "
+                    + "it — commands still run on the deterministic path. The setup "
+                    + "guide explains what to download; it belongs in:\n"
                     + App.modelsDirectory
-                  : "The model file is not present. STC works without it — commands "
-                    + "still run on the deterministic path. To add it: "
+                  : "The language file this needs is not installed. STC works without "
+                    + "it — commands still run on the deterministic path. To add it: "
                     + "pip install llama-cpp-python, then python scripts/fetch_model.py."
             variant: "label-md"
             subtle: true
@@ -212,6 +221,24 @@ PageScaffold {
             Toggle {
                 checked: root.value("ai.enabled", true) === true
                 onToggled: function (v) { root.write("ai.enabled", v); }
+            }
+        }
+
+        Divider { Layout.fillWidth: true }
+
+        SettingRow {
+            label: "Use Titan"
+            // Two switches rather than one, because they cost separately and
+            // a user may well want the Assistant's understanding without a
+            // conversation partner. Turning this off releases the chat model
+            // immediately if it happened to be resident.
+            description: "Titan answers questions and suggests approaches. "
+                         + "It never carries out actions."
+
+            Toggle {
+                objectName: "chatEnabledToggle"
+                checked: root.value("chat.enabled", true) === true
+                onToggled: function (v) { root.write("chat.enabled", v); }
             }
         }
 
@@ -401,6 +428,98 @@ PageScaffold {
     }
 
     // ======================================================================
+    // Web and Deep Search
+    // ======================================================================
+    Card {
+        Layout.fillWidth: true
+        title: "Web and Deep Search"
+        subtitle: "Reads public pages in a headless guest browser — no profile, no "
+                  + "cookies, no logins, and no model. Only “Open Source” uses your "
+                  + "own browser."
+        iconName: "travel_explore"
+
+        Divider { Layout.fillWidth: true }
+
+        SettingRow {
+            label: "Search the web"
+            description: "Turns the Web and Deep modes of the Search page off entirely. "
+                         + "Searching inside Titan Controls is unaffected."
+
+            Toggle {
+                checked: root.value("research.enabled", true) === true
+                onToggled: function (v) { root.write("research.enabled", v); }
+            }
+        }
+
+        SettingRow {
+            label: "Pages read in a Deep Search"
+            description: "The expensive half of a search. Fewer pages is faster and "
+                         + "lighter; more pages finds more."
+
+            FormSelect {
+                implicitWidth: 140
+                options: [
+                    { value: 4,  label: "4 pages" },
+                    { value: 6,  label: "6 pages" },
+                    { value: 10, label: "10 pages" },
+                    { value: 14, label: "14 pages" },
+                ]
+                value: root.value("research.deep_max_pages", 10)
+                onValueChosen: function (v) { root.write("research.deep_max_pages", v); }
+            }
+        }
+
+        SettingRow {
+            label: "Close the search browser after"
+            description: "An idle guest browser is a few hundred megabytes doing "
+                         + "nothing. It reopens in about a second."
+
+            FormSelect {
+                implicitWidth: 160
+                options: [
+                    { value: 60,  label: "1 minute" },
+                    { value: 120, label: "2 minutes" },
+                    { value: 300, label: "5 minutes" },
+                    { value: 900, label: "15 minutes" },
+                ]
+                value: root.value("research.browser_idle_seconds", 120)
+                onValueChosen: function (v) {
+                    root.write("research.browser_idle_seconds", v);
+                }
+            }
+        }
+
+        SettingRow {
+            label: "Search browser"
+            description: Research.status().browserInstalled
+                         ? "Installed. Started on the first search and closed when idle."
+                         : "Not installed. Run: pip install playwright, then "
+                           + "python -m playwright install chromium"
+
+            StcButton {
+                text: "Close it now"
+                variant: "secondary"
+                compact: true
+                enabled: Research.status().browserOpen === true
+                onClicked: Research.releaseBrowser()
+            }
+        }
+
+        SettingRow {
+            label: "Search cache"
+            description: "Recent results and read pages, kept briefly so refining a "
+                         + "query does not re-read the web. Bounded by age and size."
+
+            StcButton {
+                text: "Clear cache"
+                variant: "secondary"
+                compact: true
+                onClicked: Research.clearCache()
+            }
+        }
+    }
+
+    // ======================================================================
     // Notifications
     // ======================================================================
     Card {
@@ -582,7 +701,10 @@ PageScaffold {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: root.width > 900 ? 4 : 2
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: parent.width
+            columns: root.width > 900 ? 4 : (root.width > 480 ? 2 : 1)
             columnSpacing: Theme.space.lg
             rowSpacing: Theme.space.md
 

@@ -132,4 +132,43 @@ QtObject {
     // replaced by a hairline border, preserving the layering without the
     // per-frame blur cost.
     readonly property bool effectsEnabled: !reducedMotion
+
+    // Responsive helpers — called by PageScaffold and components
+    function pageMarginFor(width) {
+        if (width < Tokens.layout.breakpointSm)
+            return Tokens.layout.pageMarginXs;
+        if (width < Tokens.layout.breakpointMd)
+            return Tokens.layout.pageMarginSm;
+        if (width < Tokens.layout.breakpointLg)
+            return Tokens.layout.pageMarginMd;
+        if (width < Tokens.layout.breakpointXl)
+            return Tokens.layout.pageMarginLg;
+        return Tokens.layout.pageMarginXl;
+    }
+
+    function isNarrowScreen(width) {
+        return width < Tokens.layout.breakpointMd;
+    }
+
+    function isTablet(width) {
+        return width >= Tokens.layout.breakpointSm && width < Tokens.layout.breakpointMd;
+    }
+
+    function isDesktop(width) {
+        return width >= Tokens.layout.breakpointLg;
+    }
+
+    // The sidebar presentation for a given window width. One place decides the
+    // three states, so the shell and the sidebar can never disagree.
+    function sidebarModeFor(width) {
+        if (width < Tokens.layout.breakpointNarrow)
+            return Tokens.layout.sidebarModeNarrow;
+        if (width < Tokens.layout.breakpointLg)
+            return Tokens.layout.sidebarModeCompact;
+        return Tokens.layout.sidebarModeWide;
+    }
+
+    function isNarrowWindow(width) {
+        return width < Tokens.layout.breakpointNarrow;
+    }
 }

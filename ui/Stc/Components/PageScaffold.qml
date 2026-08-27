@@ -31,6 +31,9 @@ Item {
      */
     property alias overlays: overlayLayer.data
 
+    readonly property int margin: Theme.pageMarginFor(root.width)
+    readonly property int topMargin: Theme.space.lg
+
     ScrollView {
         anchors.fill: parent
         contentWidth: availableWidth
@@ -41,36 +44,63 @@ Item {
             x: Math.max(0, (root.width - width) / 2)
             spacing: root.contentSpacing
 
-            // The design uses generous margins (32-48px) to signal premium.
-            Item { Layout.preferredHeight: Theme.space.xl; Layout.fillWidth: true }
+            Item { Layout.preferredHeight: root.topMargin; Layout.fillWidth: true }
 
-            RowLayout {
+            // Title block and page actions. On narrow windows the actions wrap
+            // to their own row underneath rather than squeezing the heading.
+            GridLayout {
+                id: titleGrid
                 Layout.fillWidth: true
-                Layout.leftMargin: Theme.layout.pageMarginDesktop
-                Layout.rightMargin: Theme.layout.pageMarginDesktop
-                spacing: Theme.space.md
+                Layout.preferredWidth: 0
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: parent.width - root.margin * 2
+                Layout.leftMargin: root.margin
+                Layout.rightMargin: root.margin
+                columns: root.width < Theme.layout.breakpointSm ? 1 : 2
+                columnSpacing: Theme.space.md
+                rowSpacing: Theme.space.sm
 
+                // Qt Quick Layouts computes this column's minimum width once,
+                // from the title/subtitle's unwrapped implicit width, and
+                // does not re-derive it on a later resize -- `maximumWidth`
+                // is a hard clamp it does re-apply every pass, and is what
+                // actually keeps a long subtitle from overflowing the page
+                // after the *first* layout. See Card.qml's header for the
+                // full account and tests/pages/test_every_page_layout.py.
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: titleGrid.width
+                    Layout.column: 0
+                    Layout.row: 0
                     spacing: Theme.space.xs
 
-                    // The design places a small dated line *above* the page
-                    // headline, not below it.
                     StcText {
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        Layout.minimumWidth: 0
                         text: root.overline
                         variant: "body-md"
                         muted: true
                         visible: root.overline !== ""
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     StcText {
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        Layout.minimumWidth: 0
                         text: root.title
                         variant: "headline-lg"
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
                     StcText {
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        Layout.minimumWidth: 0
                         text: root.subtitle
                         variant: "body-md"
                         muted: true
@@ -82,7 +112,14 @@ Item {
 
                 RowLayout {
                     id: actionRow
-                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                    Layout.column: root.width < Theme.layout.breakpointSm ? 0 : 1
+                    Layout.row: root.width < Theme.layout.breakpointSm ? 1 : 0
+                    Layout.fillWidth: root.width < Theme.layout.breakpointSm
+                    Layout.preferredWidth: 0
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: titleGrid.width
+                    Layout.alignment: root.width < Theme.layout.breakpointSm
+                                      ? Qt.AlignLeft : Qt.AlignRight | Qt.AlignVCenter
                     spacing: Theme.space.sm
                 }
             }
@@ -90,16 +127,18 @@ Item {
             ColumnLayout {
                 id: contentColumn
                 Layout.fillWidth: true
-                Layout.leftMargin: Theme.layout.pageMarginDesktop
-                Layout.rightMargin: Theme.layout.pageMarginDesktop
+                Layout.preferredWidth: 0
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: parent.width - root.margin * 2
+                Layout.leftMargin: root.margin
+                Layout.rightMargin: root.margin
                 spacing: root.contentSpacing
             }
 
-            Item { Layout.preferredHeight: Theme.space.xxl; Layout.fillWidth: true }
+            Item { Layout.preferredHeight: Theme.space.xl; Layout.fillWidth: true }
         }
     }
 
-    // Overlay layer: above the scrolling content, outside any layout.
     Item {
         id: overlayLayer
         anchors.fill: parent

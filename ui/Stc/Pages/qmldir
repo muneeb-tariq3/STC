@@ -1,6 +1,7 @@
 module Stc.Pages
 DashboardPage 1.0 DashboardPage.qml
 AssistantPage 1.0 AssistantPage.qml
+ChatbotPage 1.0 ChatbotPage.qml
 CommandsPage 1.0 CommandsPage.qml
 ApplicationsPage 1.0 ApplicationsPage.qml
 ProjectsPage 1.0 ProjectsPage.qml
@@ -11,6 +12,7 @@ ResourcesPage 1.0 ResourcesPage.qml
 NotesPage 1.0 NotesPage.qml
 ActivityPage 1.0 ActivityPage.qml
 NotificationsPage 1.0 NotificationsPage.qml
+ResearchPage 1.0 ResearchPage.qml
 SearchPage 1.0 SearchPage.qml
 SettingsPage 1.0 SettingsPage.qml
 PlaceholderPage 1.0 PlaceholderPage.qml

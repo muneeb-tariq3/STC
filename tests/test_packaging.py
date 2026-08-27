@@ -160,9 +160,31 @@ def test_built_bundle_ships_the_runtimes_but_not_the_weights():
 
 
 @needs_bundle
+def test_built_bundle_ships_the_search_browser_driver_but_not_chromium():
+    """The same split as the models: the runtime ships, the payload does not.
+
+    Playwright without `driver/package` imports cleanly and fails on the first
+    search, which is the one failure mode worth a test of its own. Chromium
+    itself stays out -- 150 MB downloaded once into the user's profile, exactly
+    like the model weights.
+    """
+    internal = BUNDLE / "_internal"
+    assert (internal / "playwright" / "driver" / "package").is_dir(), (
+        "the playwright driver is missing; search would fail at first use"
+    )
+    browsers = [
+        path for path in BUNDLE.rglob("chrome.exe")
+    ] + [path for path in BUNDLE.rglob("headless_shell.exe")]
+    assert not browsers, f"Chromium must not be bundled: {browsers[:2]}"
+
+
+@needs_bundle
 def test_built_bundle_stays_within_a_sane_size():
     """A regression here means something transitive crept back in."""
     total_mb = sum(f.stat().st_size for f in BUNDLE.rglob("*") if f.is_file()) / (1024 * 1024)
+    # 400 MB: ~275 MB of application, Qt and the two model runtimes, plus the
+    # ~101 MB playwright package and its Node driver. Every one of those is a
+    # deliberate line in the spec, so anything above this arrived on its own.
     assert total_mb < 400, f"bundle is {total_mb:.0f} MB; something unexpected is in it"
 
 

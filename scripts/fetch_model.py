@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from stc.core.paths import app_paths  # noqa: E402
 from stc.intelligence.model_registry import (  # noqa: E402
+    DEFAULT_CHAT_MODEL_ID,
     DEFAULT_MODEL_ID,
     MODELS,
     ModelDescriptor,
@@ -53,12 +54,16 @@ def human(num_bytes: float) -> str:
     return f"{num_bytes:.1f} TB"
 
 
+DEFAULTS = {DEFAULT_MODEL_ID, DEFAULT_CHAT_MODEL_ID}
+
+
 def list_models() -> None:
-    print(f"{'ID':<34} {'SIZE':>8}  {'CTX':>6}  DESCRIPTION")
+    print(f"{'ID':<40} {'ROLE':<10} {'SIZE':>8}  {'CTX':>6}  DESCRIPTION")
     for model in MODELS.values():
-        marker = " (default)" if model.id == DEFAULT_MODEL_ID else ""
+        marker = " (default)" if model.id in DEFAULTS else ""
         print(
-            f"{model.id:<34} {human(model.file_size_mb * 1024 * 1024):>8}  "
+            f"{model.id:<40} {model.role.value:<10} "
+            f"{human(model.file_size_mb * 1024 * 1024):>8}  "
             f"{model.default_context:>6}  {model.display_name}{marker}"
         )
 
@@ -169,6 +174,10 @@ def fetch(model: ModelDescriptor, models_dir: Path, force: bool) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Download a local SLM for STC.")
     parser.add_argument("--model", default=DEFAULT_MODEL_ID, help="model id (see --list)")
+    parser.add_argument(
+        "--chat", action="store_true",
+        help="fetch the conversational model instead of the assistant's",
+    )
     parser.add_argument("--list", action="store_true", help="list known models and exit")
     parser.add_argument("--check", action="store_true", help="report what's installed")
     parser.add_argument("--force", action="store_true", help="re-download if present")
@@ -182,7 +191,7 @@ def main() -> int:
     if args.check:
         return check(models_dir)
 
-    model = MODELS.get(args.model)
+    model = MODELS.get(DEFAULT_CHAT_MODEL_ID if args.chat else args.model)
     if model is None:
         print(f"Unknown model: {args.model}\n")
         list_models()

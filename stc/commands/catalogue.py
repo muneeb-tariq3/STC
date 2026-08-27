@@ -24,7 +24,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from stc.commands.vocabulary import Action, RiskLevel, spec_for
+from stc.commands.validator import UI_ONLY_ENTITIES
+from stc.commands.vocabulary import (
+    MODEL_ALLOWED,
+    SPECS,
+    Action,
+    RiskLevel,
+    spec_for,
+)
 
 
 class Category:
@@ -81,6 +88,11 @@ class CommandExample:
             # a dry run. The confirmation itself is the pipeline's, not the
             # page's — this flag only decides whether a badge is drawn.
             "confirms": spec.confirm,
+            # The arguments, from the spec rather than from prose. The page
+            # showing "needs a title" and the validator requiring one are then
+            # the same fact, and cannot drift apart.
+            "required": list(spec.required),
+            "optional": list(spec.optional),
         }
 
 
@@ -233,3 +245,89 @@ for _example in EXAMPLES:
     assert _spec.risk is not RiskLevel.DESTRUCTIVE or _spec.confirm, (
         f"{_example.action.value} is destructive but no longer confirms"
     )
+
+
+# ---------------------------------------------------------------------------
+# The capability list
+# ---------------------------------------------------------------------------
+
+def capabilities() -> list[dict[str, object]]:
+    """Every dispatchable action, with its real arguments and its real limits.
+
+    Generated from `vocabulary.SPECS`, which is the same table the dispatcher
+    checks its coverage against and the validator prunes entities with. There
+    is deliberately no second list: a Support page maintained by hand is a
+    Support page that is wrong within a release, and the failure mode is a user
+    typing a command that was removed six months ago.
+
+    `UNKNOWN` and the two conversational answers are excluded — they are
+    protocol, not capability, and nobody needs to be told they can say "yes".
+    """
+    excluded = {Action.UNKNOWN, Action.CONFIRM, Action.CANCEL,
+                Action.ASSISTANT_ACTIVATED}
+    rows = []
+    for action in sorted(SPECS, key=lambda item: item.value):
+        if action in excluded:
+            continue
+        spec = SPECS[action]
+        rows.append({
+            "action": action.value,
+            "label": action.value.replace("_", " ").title(),
+            "description": spec.description,
+            "required": list(spec.required),
+            # Entities only a real UI click may supply are listed separately:
+            # they are part of the contract, and they are the reason a spoken
+            # command cannot name a process by number.
+            "optional": [
+                name for name in spec.optional if name not in UI_ONLY_ENTITIES
+            ],
+            "uiOnly": [name for name in spec.optional if name in UI_ONLY_ENTITIES],
+            "risk": spec.risk.value,
+            "confirms": spec.confirm,
+            # Whether an interpreted sentence may originate it at all. False
+            # here means: a button can, a model never.
+            "byRequest": action in MODEL_ALLOWED,
+        })
+    return rows
+
+
+def surfaces() -> list[dict[str, object]]:
+    """What each entry point can do, described from the same registry.
+
+    Two surfaces, one vocabulary. The Assistant and Titan reach exactly
+    the same actions through exactly the same validator; what differs is how a
+    request gets there, and that is what this describes. Counts are computed
+    rather than written down, so the page cannot claim a number the vocabulary
+    does not support.
+    """
+    total = len(capabilities())
+    by_request = sum(1 for row in capabilities() if row["byRequest"])
+    confirming = sum(1 for row in capabilities() if row["confirms"])
+    return [
+        {
+            "name": "Assistant",
+            "icon": "auto_awesome",
+            "summary": (
+                "Type or say a command and it runs. Best when you already "
+                "know what you want."
+            ),
+            "points": [
+                f"{total} actions, all through the same validator",
+                "Rules answer the common phrasings with nothing loaded",
+                "Falls back to on-device interpretation only when they cannot",
+            ],
+        },
+        {
+            "name": "Titan",
+            "icon": "forum",
+            "summary": (
+                "Talk to it. It answers from your data, suggests approaches, "
+                "and carries out what you ask."
+            ),
+            "points": [
+                f"The same {by_request} requestable actions, same checks",
+                "Answers questions about your tasks without loading anything",
+                f"{confirming} actions always ask before they run",
+            ],
+        },
+    ]

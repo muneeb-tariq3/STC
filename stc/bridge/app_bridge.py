@@ -14,6 +14,7 @@ from stc.core.events import Event, EventBus, EventMessage
 from stc.core.logging_setup import get_logger
 from stc.core.paths import AppPaths
 from stc.core.workers import WorkerPool
+from stc.intelligence.model_registry import ModelRole
 from stc.runtime.policy import ResourcePolicy
 from stc.services.backup_service import BackupService
 from stc.services.intelligence_service import IntelligenceService
@@ -438,7 +439,21 @@ class AppBridge(BridgeObject):
 
     # --- event handlers ------------------------------------------------------
 
-    def _on_model_event(self, _: EventMessage) -> None:
+    def _on_model_event(self, message: EventMessage) -> None:
+        """Republish the *assistant* model's state.
+
+        Both models publish on the same bus, so the role has to be checked.
+        Without it, loading the chat model would refresh the Assistant page's
+        idea of its own model — showing "ready" for something that is not
+        loaded, on a page whose next request would then sit at a spinner for a
+        minute with no explanation.
+
+        A message with no role is treated as this bridge's, because it can
+        only have come from a caller that predates two models.
+        """
+        role = str(message.payload.get("role", ModelRole.ASSISTANT.value))
+        if role != ModelRole.ASSISTANT.value:
+            return
         self.post(lambda: self.aiStatusChanged.emit(self._intelligence.status()))
 
     def _on_voice_event(self, _: EventMessage) -> None:

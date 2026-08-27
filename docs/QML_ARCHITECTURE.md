@@ -59,7 +59,7 @@ deciding whether something is permitted, that decision is in the wrong place.
 
 ### The bridge
 
-Six `QObject`s, exposed as context properties:
+Seven `QObject`s, exposed as context properties:
 
 | Name | Purpose |
 |---|---|
@@ -69,6 +69,7 @@ Six `QObject`s, exposed as context properties:
 | `Commands` | **The only mutation path.** Submit text/voice/UI commands |
 | `Data` | Read access: tasks, projects, events, notes, activity, search, summary |
 | `Notifications` | Notification list, unread count, toasts |
+| `Chat` | **Conversation only.** Send a message, read the transcript |
 
 > Named `ThemeCtl`, not `Theme`: `Theme` is the QML design-token singleton, and
 > a context property of the same name would shadow it throughout the UI.
@@ -77,6 +78,14 @@ Six `QObject`s, exposed as context properties:
 mutation, whether from a button or a spoken sentence, is validated once, logged
 to activity once, and recorded in command history once. There is no privileged
 UI path.
+
+`Chat` is the exception that proves it: a seventh bridge rather than a mode of
+`Commands`, precisely so that the Chatbot page has no route to the dispatcher
+at all. Nothing on that bridge constructs an `Intent`, and
+`tests/test_architecture.py` fails the build if it starts to. When a chat
+message turns out to be an instruction, the reply carries a *suggestion* and
+the page offers a button that navigates to the Assistant with the words in the
+box, unsent. See `CHATBOT.md`.
 
 ### Threading
 
@@ -210,6 +219,20 @@ Navigation has exactly one entry point: `Nav.navigate(pageId)`. The sidebar
 calls it, `CommandBridge.navigationRequested` is connected to it, and the
 palette routes through a `NAVIGATE` command. Unknown page ids are ignored, not
 guessed at — a misheard page name fails closed.
+
+One `Loader` means one resident page: assigning `source` destroys the previous
+item, so thirteen unvisited pages cost nothing. The Loader also *reports* the
+transition — `Nav.pageUnloaded` on `sourceChanged`, `Nav.pageLoaded` when the
+new item reaches `Ready` — and Python does the measuring and the logging. The
+shell makes no memory decisions itself. See
+[RESOURCE_MANAGEMENT.md](RESOURCE_MANAGEMENT.md) §11, including why the load
+duration is *not* timed in QML (`sourceChanged` fires after a cached component
+has already loaded).
+
+A page must therefore keep nothing that matters in its own properties. Work
+that outlives a page goes through `Commands.submitFor(channel, text)` and is
+read back with `Commands.jobState(channel)` when the page is rebuilt;
+`AssistantPage.restore()` is the worked example.
 
 ---
 

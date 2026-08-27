@@ -30,8 +30,21 @@
 #
 #       llama-cpp-python   ~9 MB    runtime + ggml DLLs      bundled
 #       vosk               ~52 MB   runtime + libvosk.dll    bundled
+#       playwright         ~106 MB  runtime + node driver    bundled
 #       Qwen3-1.7B GGUF    ~1.0 GB  weights                  NOT bundled
 #       vosk-model-small   ~50 MB   acoustic model           NOT bundled
+#       Chromium           ~150 MB  the browser itself       NOT bundled
+#
+#   Playwright follows the same rule as the other two and for the same reason:
+#   the Search page's Web and Deep modes are a shipped feature, and a packaged
+#   build that cannot ever run one is not shipping it. The *browser* stays out,
+#   like the model weights: Chromium is downloaded once by
+#   `python -m playwright install chromium` into the user's profile, and
+#   `HeadlessBrowser.available()` reports honestly when it is absent.
+#
+#   The driver is the reason this costs 106 MB rather than 2: playwright is a
+#   thin Python package in front of a bundled Node runtime, and without
+#   `driver/package` beside it the module imports and then fails on first use.
 #
 #   Both models are user-supplied and live in the *data* directory
 #   (`%LOCALAPPDATA%\SmartTitanControls\models`), not the install directory —
@@ -85,6 +98,11 @@ OPTIONAL_MODULES = {
                   "llama_cpp.llama_grammar", "llama_cpp.llama_types",
                   "llama_cpp._ggml", "llama_cpp._logger"],
     "vosk": ["vosk"],
+    # Imported inside functions in `stc/research/browser.py`, so it is named
+    # here for the same reason the other two are. Only the async API is used;
+    # `playwright.sync_api` cannot drive concurrent page loads from one thread.
+    "playwright": ["playwright", "playwright.async_api", "playwright._impl",
+                   "pyee", "greenlet"],
     "sounddevice": ["sounddevice", "_sounddevice", "cffi", "_cffi_backend"],
     "pyttsx3": ["pyttsx3", "pyttsx3.drivers", "pyttsx3.drivers.sapi5",
                 "comtypes", "comtypes.client", "comtypes.stream"],
@@ -102,6 +120,18 @@ for package, modules in OPTIONAL_MODULES.items():
         optional_binaries += collect_dynamic_libs(package)
     except Exception as exc:  # noqa: BLE001 — no native libraries is fine
         print(f"[stc.spec] no dynamic libs for {package} ({exc})")
+
+# Playwright's driver is a directory of JavaScript and a Node executable, none
+# of which module collection can see. Without it the package imports cleanly in
+# a frozen build and then fails on the first search -- which is exactly the
+# failure `HeadlessBrowser.available()` is written to detect, and exactly the
+# one nobody wants to ship.
+try:
+    import playwright  # noqa: F401
+
+    datas += collect_data_files("playwright", include_py_files=False)
+except Exception:
+    print("[stc.spec] playwright not installed; building without the search browser")
 
 # sounddevice does not import PortAudio — it loads the DLL by path out of a
 # separate `_sounddevice_data` directory, which no amount of module collection

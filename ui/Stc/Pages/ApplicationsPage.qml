@@ -230,19 +230,26 @@ PageScaffold {
     }
 
     // --- controls -------------------------------------------------------------
-    RowLayout {
+    // The segmented control and the search field together need ~530px at
+    // their stated minimums, more than the 320px floor this page has to
+    // support, so below the sm breakpoint they stack onto their own rows
+    // instead of the RowLayout that used to just push both past the window
+    // edge. See tests/pages/test_every_page_layout.py.
+    GridLayout {
         Layout.fillWidth: true
-        spacing: Theme.space.md
+        Layout.preferredWidth: 0
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: parent.width
+        columns: root.width < Theme.layout.breakpointSm ? 1 : 2
+        columnSpacing: Theme.space.md
+        rowSpacing: Theme.space.sm
 
-        // Explicit minimums, not just preferred widths. At the 1024px minimum
-        // window this row is the widest thing on the page, and without a
-        // stated floor the layout keeps its preferred size and pushes the
-        // whole content column past the right edge of the window — taking the
-        // page's own Refresh button off screen with it.
         SegmentedControl {
-            Layout.fillWidth: true
+            Layout.column: 0
+            Layout.row: 0
+            Layout.fillWidth: root.width < Theme.layout.breakpointSm
             Layout.preferredWidth: 380
-            Layout.maximumWidth: 380
+            Layout.maximumWidth: root.width < Theme.layout.breakpointSm ? -1 : 380
             Layout.minimumWidth: 220
             options: [
                 { value: "installed", label: "Installed", count: root.installed.length },
@@ -252,32 +259,41 @@ PageScaffold {
             onSelected: function (v) { root.view = v; }
         }
 
-        Item { Layout.fillWidth: true }
-
-        StcTextField {
-            id: filterField
-            objectName: "applicationFilter"
+        RowLayout {
+            Layout.column: root.width < Theme.layout.breakpointSm ? 0 : 1
+            Layout.row: root.width < Theme.layout.breakpointSm ? 1 : 0
             Layout.fillWidth: true
-            Layout.preferredWidth: 300
-            Layout.maximumWidth: 300
-            Layout.minimumWidth: 150
-            placeholderText: root.view === "running"
-                             ? "Filter running windows…"
-                             : "Search applications…"
-            iconName: "search"
-            text: root.query
-            onTextChanged: root.query = text
-            // Enter opens the single remaining match — the keyboard route
-            // through this page, and the reason the field is focused on load.
-            onAccepted: root.openBestMatch()
-        }
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            Layout.alignment: root.width < Theme.layout.breakpointSm
+                              ? Qt.AlignLeft : Qt.AlignRight
+            spacing: Theme.space.md
 
-        StcButton {
-            objectName: "filterClearButton"
-            text: "Clear"
-            variant: "ghost"
-            enabled: root.query !== ""
-            onClicked: { root.query = ""; filterField.text = ""; filterField.forceActiveFocus(); }
+            StcTextField {
+                id: filterField
+                objectName: "applicationFilter"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 300
+                Layout.maximumWidth: 300
+                Layout.minimumWidth: 150
+                placeholderText: root.view === "running"
+                                 ? "Filter running windows…"
+                                 : "Search applications…"
+                iconName: "search"
+                text: root.query
+                onTextChanged: root.query = text
+                // Enter opens the single remaining match — the keyboard route
+                // through this page, and the reason the field is focused on load.
+                onAccepted: root.openBestMatch()
+            }
+
+            StcButton {
+                objectName: "filterClearButton"
+                text: "Clear"
+                variant: "ghost"
+                enabled: root.query !== ""
+                onClicked: { root.query = ""; filterField.text = ""; filterField.forceActiveFocus(); }
+            }
         }
     }
 

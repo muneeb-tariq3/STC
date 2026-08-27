@@ -219,13 +219,39 @@ QtObject {
     }
 
     // ---------------------------------------------------------------------
-    // LAYOUT — fixed 280px sidebar, 1440px content cap, 12-column / 24px grid
+    // LAYOUT — responsive breakpoints, sidebar, and spacing
     // ---------------------------------------------------------------------
     readonly property QtObject layout: QtObject {
         readonly property int sidebarWidth: 280
         readonly property int sidebarCollapsedWidth: 72   // NOT SPECIFIED by design
         readonly property int headerHeight: 56            // h-14 in the page designs
         readonly property int contentMaxWidth: 1440
+
+        // Responsive breakpoints (width thresholds)
+        readonly property int breakpointXs: 320      // mobile
+        readonly property int breakpointSm: 640      // tablet
+        readonly property int breakpointNarrow: 768  // narrow window — sidebar hides
+        readonly property int breakpointMd: 1024     // laptop/compact
+        readonly property int breakpointLg: 1280     // desktop
+        readonly property int breakpointXl: 1600     // large desktop
+        readonly property int breakpointXxl: 1920    // extra large
+
+        // Sidebar modes:
+        //   wide    >= breakpointLg  — 280px rail, icon + label
+        //   compact <  breakpointLg  —  72px icon rail
+        //   narrow  <  breakpointNarrow — hidden; the header menu opens a drawer
+        readonly property string sidebarModeWide: "wide"
+        readonly property string sidebarModeCompact: "compact"
+        readonly property string sidebarModeNarrow: "narrow"
+
+        // Responsive margins (scale with breakpoint)
+        readonly property int pageMarginXs: 12
+        readonly property int pageMarginSm: 16
+        readonly property int pageMarginMd: 24
+        readonly property int pageMarginLg: 32
+        readonly property int pageMarginXl: 48
+
+        // Legacy properties for compatibility
         readonly property int pageMarginDesktop: 32
         readonly property int pageMarginWide: 48
         readonly property int gridColumns: 12

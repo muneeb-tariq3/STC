@@ -29,7 +29,13 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from stc.core.limits import MAX_CONTEXT_TOKENS, MIN_CONTEXT_TOKENS, clamp_context
+from stc.core.limits import (
+    MAX_CHAT_CONTEXT_TOKENS,
+    MAX_CONTEXT_TOKENS,
+    MIN_CONTEXT_TOKENS,
+    clamp_chat_context,
+    clamp_context,
+)
 from stc.core.logging_setup import get_logger
 
 _log = get_logger("intelligence.budget")
@@ -38,17 +44,20 @@ _log = get_logger("intelligence.budget")
 # two. The definitions live in `stc.core.limits` because the resource policy
 # needs the same ceiling and must not import this layer — see that module.
 __all__ = [
+    "MAX_CHAT_CONTEXT_TOKENS",
     "MAX_CONTEXT_TOKENS",
     "MIN_CONTEXT_TOKENS",
     "MIN_OUTPUT_TOKENS",
     "SAFETY_MARGIN_TOKENS",
     "Budget",
     "TokenCounter",
+    "clamp_chat_context",
     "clamp_context",
     "count_tokens",
     "estimate_tokens",
     "fit",
     "plan",
+    "plan_chat",
 ]
 
 SAFETY_MARGIN_TOKENS = 40
@@ -109,15 +118,41 @@ class Budget:
         return tokens <= self.input_allowance
 
 
-def plan(context_tokens: int, max_output_tokens: int) -> Budget:
-    """Divide a context window into output and input allowances."""
-    context = clamp_context(context_tokens)
+def _divide(context: int, max_output_tokens: int, ratio: int) -> Budget:
     output = max(
         MIN_OUTPUT_TOKENS,
-        min(int(max_output_tokens), context // OUTPUT_CONTEXT_RATIO),
+        min(int(max_output_tokens), context // ratio),
     )
     allowance = context - output - SAFETY_MARGIN_TOKENS
     return Budget(context, output, max(0, allowance))
+
+
+def plan(context_tokens: int, max_output_tokens: int) -> Budget:
+    """Divide an *intent-parsing* window into output and input allowances."""
+    return _divide(clamp_context(context_tokens), max_output_tokens, OUTPUT_CONTEXT_RATIO)
+
+
+CHAT_OUTPUT_CONTEXT_RATIO = 3
+"""A conversational window gives a third to the answer, where intent parsing
+gives a quarter.
+
+The two ratios differ because the two answers differ. An intent object is
+forty tokens and reserving more than a quarter of the window for it starves
+the catalogue it has to choose from; a conversational reply is a paragraph,
+and a reply cut off mid-sentence is worse than a slightly shorter history."""
+
+
+def plan_chat(context_tokens: int, max_output_tokens: int) -> Budget:
+    """Divide a *conversational* window.
+
+    A separate function rather than a parameter on `plan`, because the two
+    clamps are separate product ceilings and routing both through one call
+    would make it possible to hand chat's 2048 to the intent path by passing
+    the wrong argument. There is no argument to pass wrongly here.
+    """
+    return _divide(
+        clamp_chat_context(context_tokens), max_output_tokens, CHAT_OUTPUT_CONTEXT_RATIO
+    )
 
 
 def fit(

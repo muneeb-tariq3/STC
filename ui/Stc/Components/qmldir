@@ -36,8 +36,11 @@ Card 1.0 Card.qml
 StatCard 1.0 StatCard.qml
 SectionHeader 1.0 SectionHeader.qml
 EmptyState 1.0 EmptyState.qml
+SearchResultCard 1.0 SearchResultCard.qml
+SourceStatusRow 1.0 SourceStatusRow.qml
 LoadingState 1.0 LoadingState.qml
 Toast 1.0 Toast.qml
+CodeBlock 1.0 CodeBlock.qml
 
 # Shell
 Sidebar 1.0 Sidebar.qml

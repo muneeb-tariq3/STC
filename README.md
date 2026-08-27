@@ -3,20 +3,38 @@
 A native Windows desktop assistant. Projects, tasks, scheduling, notes and
 Windows control — driven by clicks, typed commands, or your voice.
 
-Thirteen pages, including **Assistant** (ask in plain words, or send a search
-to your browser) and **Applications** (open a program, or ask a running one to
-close).
+Fifteen pages, including **Assistant** (ask in plain words and it happens),
+**Chatbot** (talk it through, ask about your own data, or just say what you
+want done), **Search** (the web, read and ranked on this machine) and
+**Applications** (open a program, or ask a running one to close).
 
-**Everything runs locally.** SQLite on disk, offline speech recognition, and a
-local Qwen3-1.7B model. No server, no cloud, no account, no network dependency at
-runtime.
+**Most requests never load a model.** A local NLP layer — normalization, typo
+tolerance over STC's own vocabulary, exact date parsing and a five-layer intent
+resolver — answers commands and data questions in under a millisecond. Only
+open-ended conversation reaches the language model.
+
+**Search reads the web without a model.** One Search page with three modes:
+Web (fast), Deep (five named sources — Reddit, Stack Overflow, GitHub,
+Wikipedia, Super User — grouped into findings) and Titan Controls (your own
+data). Pages are read in a headless guest browser with no profile and no
+cookies, and every result names its source, its domain and its exact URL. The
+ranking is term frequency and TF-IDF, not inference: **no model is involved at
+any stage**, and every passage shown is text copied out of the page it names.
+See [RESEARCH_SEARCH.md](docs/RESEARCH_SEARCH.md).
+
+**Everything else runs locally too.** SQLite on disk, offline speech
+recognition, and two local language models — one that turns a sentence into an
+action, one that holds a conversation. Only ever one of them is in memory. No
+server, no cloud, no account. The one thing that reaches the network is a
+search you asked for.
 
 ---
 
 ## Stack
 
 Python 3.12+ · PySide6 · Qt Quick / QML · SQLite · Vosk (offline speech) ·
-Qwen3-1.7B via llama.cpp (local inference)
+Qwen3-1.7B and DeepSeek-R1-Distill-Qwen-1.5B via llama.cpp (local inference,
+one resident at a time)
 
 Not used, by design: React, Tauri, Electron, Flask, Django, FastAPI, REST APIs,
 any cloud backend, any paid API.
@@ -43,10 +61,16 @@ python scripts/fetch_model.py            # 2.33 GB, explicit, resumable
 pip install vosk sounddevice pyttsx3
 python scripts/fetch_voice_model.py      # 40 MB speech model
 # then enable voice in Settings
+
+# Web and Deep Search (the headless guest browser)
+pip install playwright
+python -m playwright install chromium    # ~150 MB, one time
 ```
 
-STC works fully without either. Without the model, commands run on the
-deterministic path; without Vosk, voice is hidden.
+STC works fully without any of them. Without the model, commands run on the
+deterministic path; without Vosk, voice is hidden; without the browser, the
+Search page still searches inside Titan Controls and the web modes say what to
+install.
 
 ### Fonts
 
@@ -92,9 +116,11 @@ Read these before changing anything:
 | [COMMAND_ARCHITECTURE.md](docs/COMMAND_ARCHITECTURE.md) | The pipeline, closed vocabulary, validator |
 | [DATABASE.md](docs/DATABASE.md) | Schema, migrations, repositories, backup/import |
 | [AI_QWEN.md](docs/AI_QWEN.md) | Model, runtime, lifecycle, structured output |
+| [CHATBOT.md](docs/CHATBOT.md) | The Chatbot, the NLP layer, confidence and acting safely |
+| [RESEARCH_SEARCH.md](docs/RESEARCH_SEARCH.md) | Web and Deep Search: providers, the five sources, the guest browser, ranking |
 | [VOICE.md](docs/VOICE.md) | Speech boundary and privacy |
 | [WINDOWS_INTEGRATION.md](docs/WINDOWS_INTEGRATION.md) | What STC can do to your machine |
-| [RESOURCE_MANAGEMENT.md](docs/RESOURCE_MANAGEMENT.md) | The 8 GB budget |
+| [RESOURCE_MANAGEMENT.md](docs/RESOURCE_MANAGEMENT.md) | The 8 GB budget, page lifecycle, model exclusivity |
 | [DESIGN_ANALYSIS.md](docs/DESIGN_ANALYSIS.md) | What the supplied design says |
 | [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Tokens and component contract |
 | [QML_ARCHITECTURE.md](docs/QML_ARCHITECTURE.md) | UI structure and the Python boundary |
@@ -110,16 +136,29 @@ Read these before changing anything:
 4. **No business logic or SQL in QML.**
 5. **No shell.** `shell=True` appears nowhere.
 6. **Nothing downloads by itself.** `scripts/fetch_model.py` and
-   `scripts/fetch_voice_model.py` are the only code that touches the network,
-   and the application never calls either.
+   `scripts/fetch_voice_model.py` fetch model weights and are never called by
+   the application.
+7. **The web is reached in exactly one place.** A search you started opens
+   pages in a headless guest browser — no profile, no cookies, no logins —
+   through `stc/research/browser.py`, and nothing anywhere in STC constructs a
+   socket or an HTTP client. Both facts are enforced by
+   `tests/test_architecture.py`.
+8. **No model touches a search.** Planning, ranking, de-duplication and
+   grouping are deterministic local algorithms, and the subsystem cannot import
+   the model layer.
 
 ---
 
 ## Tests
 
 ```bash
-python -m pytest tests/ -q     # 251 tests
+python -m pytest tests/ -q     # 173 tests
+
+STC_RESEARCH_SMOKE=1 python -m pytest tests/test_research_smoke.py -q -s
 ```
+
+The second command is opt-in: it opens Chromium and searches the live web.
+Everything else runs offline against saved pages.
 
 Headless — the entire application core runs with no UI, which is the point.
 
@@ -132,6 +171,10 @@ Headless — the entire application core runs with no UI, which is the point.
 | `test_reminders.py` | Reminders, notifications, pinning |
 | `test_integration.py` | Settings↔runtime, backup/restore, resource targets |
 | `test_regression.py` | CRUD per entity, restart persistence, QML↔Python, Windows safety |
+| `test_research_web.py` | Normalisation, provider parsing and fallback, extraction, ranking, cache, budgets |
+| `test_research_deep.py` | The five source adapters, grouping, de-duplication, partial failure, cancellation |
+| `pages/test_search_page.py` | The Search page in the real shell: modes, results, sources, surviving navigation |
+| `test_research_smoke.py` | A real headless search (opt-in) |
 | `test_packaging.py` | Frozen-build paths, spec/installer consistency |
 | `test_assistant_and_applications.py` | Deterministic-vs-model routing, web-search characters, the UI-only `pid`, app listings |
 

@@ -90,10 +90,25 @@ REGISTRY: dict[str, SettingSpec] = {
         SettingSpec("ai.idle_unload_seconds", 300, "Model idle timeout",
                     minimum=30, maximum=3600),
 
+        # The chatbot has its own switch rather than riding on `ai.enabled`.
+        # They are two models with two costs, and someone who wants commands
+        # understood but no conversation partner should not have to give up
+        # both to get one.
+        SettingSpec("chat.enabled", True, "Titan"),
+
         SettingSpec("system.allow_app_launch", True, "Allow launching applications"),
         SettingSpec("system.allow_app_close", True, "Allow closing applications"),
         SettingSpec("system.search_engine", "duckduckgo", "Search engine",
                     choices=("duckduckgo", "google", "bing")),
+
+        # Web research. Distinct from `system.search_engine` above, which
+        # decides where the WEB_SEARCH command sends the *user's own* browser.
+        # These describe STC's own reading of the web in its guest browser.
+        SettingSpec("research.enabled", True, "Web and Deep Search"),
+        SettingSpec("research.deep_max_pages", 10, "Pages read in a Deep Search",
+                    minimum=2, maximum=20),
+        SettingSpec("research.browser_idle_seconds", 120,
+                    "Close the search browser after", minimum=30, maximum=900),
 
         SettingSpec("notifications.enabled", True, "Notifications"),
         SettingSpec("notifications.reminder_lead_minutes", 10, "Reminder lead time",

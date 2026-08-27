@@ -43,6 +43,22 @@ FORBIDDEN_IMPORTS = {
     # module a test happened to import first.
     "runtime": ("stc.services", "stc.repositories", "stc.db", "stc.bridge",
                 "stc.intelligence", "stc.voice", "stc.commands"),
+    # `nlp` is the local language layer. It may read the command vocabulary
+    # and the normalizer -- that is the whole point, since it resolves into
+    # the existing action set -- and may reach nothing that holds state. Its
+    # fuzzy-matching candidate lists arrive as callables through
+    # `VocabularySource`, injected by the composition root, precisely so this
+    # rule can stay absolute.
+    "nlp": ("stc.services", "stc.repositories", "stc.db", "stc.bridge",
+            "stc.intelligence", "stc.voice", "stc.winint"),
+    # `research` is the web search subsystem: query planning, providers, the
+    # headless browser, extraction and ranking. It sits beside `nlp`, below the
+    # services, and the two entries that matter most are `stc.intelligence` and
+    # `stc.commands` -- search consults no model and resolves nothing into an
+    # action.
+    "research": ("stc.services", "stc.repositories", "stc.db", "stc.bridge",
+                 "stc.intelligence", "stc.voice", "stc.commands", "stc.winint",
+                 "stc.nlp"),
     "voice": ("stc.services", "stc.repositories", "stc.db", "stc.bridge"),
     "winint": ("stc.services", "stc.repositories", "stc.db", "stc.bridge"),
 }
@@ -112,16 +128,68 @@ def test_no_forbidden_technology():
     assert not violations, f"Forbidden technology: {violations}"
 
 
-def test_application_never_reaches_the_network():
-    """Only scripts/fetch_model.py may touch the network, and the app never
-    calls it."""
+def test_the_application_opens_no_sockets_of_its_own():
+    """No HTTP client, anywhere -- the search subsystem included.
+
+    Search reads the web, and it does so through exactly one door: a headless
+    Chromium instance driven by `stc/research/browser.py`. Nothing in STC
+    constructs a socket, a urllib opener or an HTTP client, so "what can STC
+    send, and where" has one answer, in one file.
+    """
     network = re.compile(r"\b(urllib\.request|urlopen|socket\.socket|http\.client)\b")
     violations = [
         path.relative_to(STC).as_posix()
         for path in python_files()
         if network.search(read(path))
     ]
-    assert not violations, f"Network access inside the application: {violations}"
+    assert not violations, f"Direct network access inside the application: {violations}"
+
+
+def test_only_the_search_browser_drives_a_browser():
+    """Browser automation is reachable from one module and no other.
+
+    The guest browser is the subsystem's single privilege -- it can fetch a
+    page -- and confining the import is what keeps that privilege auditable. A
+    provider, an adapter or a service that could open a page of its own would
+    be a place where a page could be opened without the limits, the URL check
+    and the isolation that file guarantees.
+    """
+    allowed = {"research/browser.py"}
+    violations = [
+        path.relative_to(STC).as_posix()
+        for path in python_files()
+        if path.relative_to(STC).as_posix() not in allowed
+        and re.search(r"^\s*(?:from|import)\s+playwright\b", read(path), re.M)
+    ]
+    assert not violations, f"Browser automation outside the search browser: {violations}"
+
+
+def test_search_consults_no_model():
+    """The no-AI rule for Web and Deep Search, checked rather than promised.
+
+    Every stage of a search -- planning, source selection, extraction, ranking,
+    de-duplication, grouping -- is deterministic local code. This asserts the
+    part a test can: nothing in the subsystem, its service or its bridge can
+    reach a model at all.
+    """
+    banned = ("stc.intelligence", "llama_cpp", "transformers", "torch", "openai")
+    modules = list(python_files("research"))
+    modules += [
+        STC / "services" / "research_service.py",
+        STC / "bridge" / "research_bridge.py",
+    ]
+    violations = []
+    for path in modules:
+        source = read(path)
+        for module in banned:
+            if re.search(rf"^\s*(?:from|import)\s+{re.escape(module)}\b", source, re.M):
+                violations.append(f"{path.name} imports {module}")
+    assert not violations, f"a model reached the search subsystem: {violations}"
+
+    for path in modules:
+        lowered = read(path).lower()
+        for fragment in ("qwen", "deepseek", "gguf", "llama"):
+            assert fragment not in lowered, f"{path.name} mentions {fragment}"
 
 
 def test_no_shell_execution():
@@ -234,3 +302,118 @@ def test_qml_property_names_avoid_the_on_prefix():
         for match in bad.finditer(read(path)):
             violations.append(f"{path.name}: {match.group(0)}")
     assert not violations, f"Property names that QML reads as signal handlers: {violations}"
+
+
+# --- the frontend never names a model ---------------------------------------
+
+MODEL_NAME_FRAGMENTS = (
+    "qwen", "deepseek", "gguf", "q4_k_m", "vosk-model", "distill",
+)
+"""Model identities. The list is deliberately about *which model*, not about
+the machinery around it.
+
+`llama-cpp-python` is not here, and the exception is worth stating: the
+Settings page names it in the branch that only a source checkout can reach
+(`App.isPackaged` is false), where the audience is a developer being told
+which package to install. A packaged user never sees that string, and no
+release build can render it."""
+
+
+def test_qml_never_names_a_model():
+    """Which model answers is not a fact the interface may state.
+
+    Not a style rule. A name in the window is a name in a screenshot, in a
+    support ticket, and in a user's mental model of what they are running --
+    and STC reserves the right to change the model without that being a
+    user-visible change. The names still exist in the registry, in the
+    lifecycle log and in `ModelManager.describe()`, which is where somebody
+    debugging one should find them.
+    """
+    violations = []
+    for path in sorted(UI.rglob("*.qml")):
+        lowered = read(path).lower()
+        for fragment in MODEL_NAME_FRAGMENTS:
+            if fragment in lowered:
+                violations.append(f"{path.relative_to(UI).as_posix()} mentions {fragment}")
+    assert not violations, f"the UI names a model: {violations}"
+
+
+def test_the_status_a_bridge_publishes_carries_no_model_identity():
+    """The boundary, checked at the boundary.
+
+    `status()` is what crosses into QML; `describe()` is what does not. Keeping
+    the split honest here means a future field added to the wrong one fails a
+    test rather than quietly appearing in the window.
+    """
+    import inspect
+
+    from stc.intelligence.model_manager import ModelManager
+
+    source = inspect.getsource(ModelManager.status)
+    for banned in ("modelId", "displayName", "quantization", "parameters",
+                   "weightsPath", "descriptor.filename"):
+        assert banned not in source, f"ModelManager.status() exposes {banned}"
+
+    describe_source = inspect.getsource(ModelManager.describe)
+    assert "modelId" in describe_source, (
+        "the identity must still be recoverable somewhere for diagnostics"
+    )
+
+
+def test_the_chatbot_reaches_actions_only_through_the_injected_router():
+    """The Chatbot now *executes*, and this is what keeps that safe.
+
+    The earlier version of this test asserted the Chatbot could not act at
+    all. It can, and the guarantee moved rather than weakened: it holds no
+    dispatcher, no handler table and no Windows layer, so the single route
+    from a chat message to a side effect is the `ActionExecutor` callable that
+    `stc.app` binds to `CommandRouter.handle_intent`. That route runs the
+    validator, the confirmation rule and the history row exactly as the
+    Assistant's does.
+
+    Import it directly and the guarantee is gone, which is why this fails the
+    build rather than relying on anyone remembering.
+    """
+    forbidden = (
+        "stc.commands.dispatcher", "stc.commands.router", "stc.commands.handlers",
+        "stc.winint",
+    )
+    for module in ("stc/services/chat_service.py", "stc/bridge/chat_bridge.py"):
+        source = read(STC.parent / module)
+        for banned in forbidden:
+            assert not re.search(
+                rf"^\s*(?:from|import)\s+{re.escape(banned)}\b", source, re.M
+            ), f"{module} imports {banned}"
+
+    # And the seam is real: the executor is optional, and absent it the
+    # service degrades to asking rather than to acting.
+    import inspect
+
+    from stc.services.chat_service import ChatService
+
+    signature = inspect.signature(ChatService.__init__)
+    assert signature.parameters["executor"].default is None, (
+        "the executor must be injected, not constructed"
+    )
+
+
+def test_the_nlp_layer_holds_no_state_and_reaches_no_data():
+    """Every layer below the model must be pure.
+
+    The point of the NLP layer is that it is cheap and reproducible. A lookup
+    against live data inside it would make it neither -- and would put a
+    database read on the path of every keystroke that calls `preview`.
+    """
+    import inspect
+
+    from stc.nlp.pipeline import NlpPipeline, VocabularySource
+
+    source = inspect.getsource(NlpPipeline)
+    for banned in ("Repository", "Database", "sqlite3", "Service("):
+        assert banned not in source, f"NlpPipeline references {banned}"
+
+    # Candidate lists are callables, and a failing one is survivable.
+    broken = VocabularySource(applications=lambda: (_ for _ in ()).throw(RuntimeError()))
+    assert broken.applications() == [], (
+        "a vocabulary lookup that raises must not break resolution"
+    )

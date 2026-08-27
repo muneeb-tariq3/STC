@@ -26,18 +26,22 @@ nobody can reproduce.
 
 from stc.bridge.app_bridge import AppBridge
 from stc.bridge.base import BridgeObject
+from stc.bridge.chat_bridge import ChatBridge
 from stc.bridge.command_bridge import CommandBridge
 from stc.bridge.data_bridge import DataBridge
 from stc.bridge.navigation_bridge import NavigationBridge
 from stc.bridge.notification_bridge import NotificationBridge
+from stc.bridge.research_bridge import ResearchBridge
 from stc.bridge.theme_bridge import ThemeBridge
 
 __all__ = [
     "AppBridge",
     "BridgeObject",
+    "ChatBridge",
     "CommandBridge",
     "DataBridge",
     "NavigationBridge",
     "NotificationBridge",
+    "ResearchBridge",
     "ThemeBridge",
 ]

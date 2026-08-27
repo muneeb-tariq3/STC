@@ -22,8 +22,8 @@ ApplicationWindow {
 
     width: 1440
     height: 900
-    minimumWidth: 1024
-    minimumHeight: 640
+    minimumWidth: 320
+    minimumHeight: 480
     visible: true
     title: App.appName
     color: Theme.background
@@ -51,6 +51,7 @@ ApplicationWindow {
     readonly property var pageSources: ({
         "dashboard":     "Stc/Pages/DashboardPage.qml",
         "assistant":     "Stc/Pages/AssistantPage.qml",
+        "chatbot":       "Stc/Pages/ChatbotPage.qml",
         "commands":      "Stc/Pages/CommandsPage.qml",
         "projects":      "Stc/Pages/ProjectsPage.qml",
         "tasks":         "Stc/Pages/TasksPage.qml",
@@ -62,63 +63,167 @@ ApplicationWindow {
         "activity":      "Stc/Pages/ActivityPage.qml",
         "notifications": "Stc/Pages/NotificationsPage.qml",
         "search":        "Stc/Pages/SearchPage.qml",
+        "research":      "Stc/Pages/ResearchPage.qml",
         "settings":      "Stc/Pages/SettingsPage.qml"
     })
 
     // ---------------------------------------------------------------------
+    // Sidebar state — one place owns it, so every page shares the same rail.
+    // ---------------------------------------------------------------------
+    // Auto mode comes from the window width; `sidebarExpanded` lets the user
+    // force the full rail on a medium window (and collapse it again).
+    property bool sidebarExpanded: false
+    property bool drawerOpen: false
+
+    readonly property string _sidebarMode: window.width < Theme.layout.breakpointNarrow
+        ? Theme.layout.sidebarModeNarrow
+        : (window.width < Theme.layout.breakpointLg && !sidebarExpanded)
+            ? Theme.layout.sidebarModeCompact
+            : Theme.layout.sidebarModeWide
+
+    function toggleSidebar() {
+        if (_sidebarMode === "narrow") {
+            drawerOpen = !drawerOpen;
+        } else if (_sidebarMode === "compact") {
+            sidebarExpanded = !sidebarExpanded;
+        } else {
+            sidebarExpanded = false;
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Shell
     // ---------------------------------------------------------------------
-    RowLayout {
-        anchors.fill: parent
-        spacing: 0
+    // Manual layout rather than a RowLayout: the sidebar has to slide *over*
+    // the content as a drawer on narrow windows, which a layout cannot do.
+    Sidebar {
+        id: sidebar
+        width: _sidebarMode === "narrow"
+               ? (drawerOpen ? Theme.layout.sidebarWidth : 0)
+               : (_sidebarMode === "compact" ? Theme.layout.sidebarCollapsedWidth
+                                             : Theme.layout.sidebarWidth)
+        height: parent.height
+        z: 40
+        clip: true
 
-        Sidebar {
-            id: sidebar
-            Layout.fillHeight: true
-            pages: Nav.sidebarPages
-            currentPage: Nav.currentPage
-            userName: App.userName
-            userInitials: App.userName.length > 0
-                          ? App.userName.substring(0, 2).toUpperCase()
-                          : "TS"
-            // Collapse automatically on narrow windows rather than letting the
-            // content area become unusable.
-            collapsed: window.width < Theme.layout.compactBreakpoint
+        pages: Nav.sidebarPages
+        currentPage: Nav.currentPage
+        userName: App.userName
+        userInitials: App.userName.length > 0
+                      ? App.userName.substring(0, 2).toUpperCase()
+                      : "TS"
+        mode: _sidebarMode
+        drawerOpen: window.drawerOpen
 
-            onPageSelected: (pageId) => Nav.navigate(pageId)
-            onPrimaryActionTriggered: palette.show()
-            onProfileTriggered: Nav.navigate("settings")
+        Behavior on width {
+            NumberAnimation { duration: Theme.durationSlow; easing.type: Theme.easing }
         }
 
-        ColumnLayout {
+        onPageSelected: (pageId) => {
+            Nav.navigate(pageId);
+            if (drawerOpen)
+                window.drawerOpen = false;
+        }
+        onPrimaryActionTriggered: palette.show()
+        onProfileTriggered: Nav.navigate("settings")
+        onCloseRequested: window.drawerOpen = false
+    }
+
+    // Scrim behind the drawer: tapping it dismisses, like any other overlay.
+    Rectangle {
+        visible: _sidebarMode === "narrow" && drawerOpen
+        anchors.fill: parent
+        z: 35
+        color: Theme.overlayScrim
+        opacity: visible ? 1 : 0
+
+        Behavior on opacity {
+            NumberAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: window.drawerOpen = false
+        }
+    }
+
+    ColumnLayout {
+        id: contentColumn
+        x: sidebar.width
+        width: parent.width - sidebar.width
+        height: parent.height
+        z: 10
+        spacing: 0
+
+        Behavior on x {
+            NumberAnimation { duration: Theme.durationSlow; easing.type: Theme.easing }
+        }
+
+        Header {
+            id: header
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 0
+            notificationCount: Notifications.unreadCount
+            // Installed *and* switched on: offering a microphone that
+            // refuses on click is worse than not offering one.
+            voiceAvailable: voiceStatus.installed === true
+                            && voiceStatus.enabled === true
+            voiceActive: voiceStatus.state === "listening"
+            // The menu opens the drawer on narrow windows and toggles the
+            // rail's width on medium ones. Hidden only on the full rail.
+            menuVisible: window._sidebarMode !== "wide" || window.sidebarExpanded
 
-            Header {
-                id: header
-                Layout.fillWidth: true
-                notificationCount: Notifications.unreadCount
-                // Installed *and* switched on: offering a microphone that
-                // refuses on click is worse than not offering one.
-                voiceAvailable: voiceStatus.installed === true
-                                && voiceStatus.enabled === true
-                voiceActive: voiceStatus.state === "listening"
-
-                onSearchActivated: palette.show()
-                onNotificationsTriggered: Nav.navigate("notifications")
-                onSettingsTriggered: Nav.navigate("settings")
-                onVoiceTriggered: App.toggleVoice()
-            }
+            onMenuTriggered: window.toggleSidebar()
+            onSearchActivated: palette.show()
+            onNotificationsTriggered: Nav.navigate("notifications")
+            onSettingsTriggered: Nav.navigate("settings")
+            onVoiceTriggered: App.toggleVoice()
+        }
 
             // Pages are loaded on demand and released when left, so a session
             // that never opens the calendar never pays for it.
+            //
+            // One Loader, one resident page — that is the whole page-lifecycle
+            // policy. Assigning `source` destroys the previous item, so at no
+            // point are two pages in memory, and a page that is never visited
+            // is never compiled. What this Loader adds beyond that is
+            // *accounting*: it tells Python when an item actually appeared and
+            // when the previous one went, and Python does the measuring. The
+            // shell deliberately makes no memory decisions of its own.
             Loader {
                 id: pageLoader
                 objectName: "pageLoader"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 asynchronous: true
+
+                // The page whose item is currently alive. Not the same as
+                // Nav.currentPage: between the source changing and the new
+                // item reaching Ready, nothing is resident at all.
+                property string residentPage: ""
+                property double loadStartedAt: 0
+
+                onSourceChanged: {
+                    if (residentPage !== "") {
+                        Nav.pageUnloaded(residentPage, "navigation");
+                        residentPage = "";
+                    }
+                    loadStartedAt = Date.now();
+                }
+
+                // A payload carried by the navigation that produced this
+                // load — the Chatbot handing a sentence to the Assistant is
+                // the only user of it so far. Held here rather than pushed
+                // into the page, because the page does not exist yet when the
+                // navigation happens.
+                property var pendingPayload: null
+
+                onStatusChanged: {
+                    if (status === Loader.Ready) {
+                        residentPage = Nav.currentPage;
+                        Nav.pageLoaded(residentPage, Date.now() - loadStartedAt);
+                        window.deliverPayload();
+                    }
+                }
 
                 // Python's page catalogue and this routing table are two lists
                 // that have to agree. When they don't, the Loader is handed an
@@ -159,7 +264,6 @@ ApplicationWindow {
                 }
             }
         }
-    }
 
     // ---------------------------------------------------------------------
     // Command palette
@@ -353,6 +457,38 @@ ApplicationWindow {
         }
     }
 
+    /* Hand a navigation payload to the page that asked for it.
+     *
+     * A page opts in by declaring `applyPayload(payload)`; every other page
+     * ignores payloads entirely, which is why this is a duck-typed call and
+     * not a property on PageScaffold. Delivered once and then dropped, so
+     * returning to a page later does not re-apply an old hand-off.
+     */
+    function deliverPayload() {
+        var payload = pageLoader.pendingPayload;
+        pageLoader.pendingPayload = null;
+        if (!payload || !pageLoader.item)
+            return;
+        if (typeof pageLoader.item.applyPayload === "function")
+            pageLoader.item.applyPayload(payload);
+    }
+
+    Connections {
+        target: Nav
+
+        // Emitted for every navigation, including one to the page already
+        // shown — in which case the Loader will not reload and the payload is
+        // delivered to the live item instead.
+        function onNavigationRequested(pageId, payload) {
+            if (!payload)
+                return;
+            pageLoader.pendingPayload = payload;
+            if (pageLoader.status === Loader.Ready
+                    && pageLoader.residentPage === pageId)
+                window.deliverPayload();
+        }
+    }
+
     Component.onCompleted: voiceStatus = App.voiceStatus()
 
     // ---------------------------------------------------------------------
@@ -374,5 +510,9 @@ ApplicationWindow {
     Shortcut {
         sequence: "Alt+Left"
         onActivated: Nav.back()
+    }
+    Shortcut {
+        sequence: "Ctrl+B"
+        onActivated: window.toggleSidebar()
     }
 }
