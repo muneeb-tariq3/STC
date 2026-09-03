@@ -2,136 +2,209 @@ pragma Singleton
 import QtQuick
 
 /*
- * Design tokens — transcribed from design/titan_controls_core/DESIGN.md.
+ * Design tokens.
  *
- * These are the RAW values from the supplied design system. Do not read them
- * directly from components; read `Theme`, which resolves the light/dark role
- * for the active scheme. Keeping raw values separate from resolved roles is
- * what makes a dark scheme possible without touching a single component.
+ * Two complete semantic palettes with an identical shape — `normal` and
+ * `advanced` — plus the shared, mode-independent scales (type, spacing, radius,
+ * elevation, motion, layout). `Theme.qml` picks one palette per the active mode
+ * and exposes flat role names; components read `Theme`, never `Tokens`.
  *
- * Every colour, size and duration below appears in the supplied design. Where
- * the design did not specify something, it is marked NOT SPECIFIED and the
- * chosen fallback is justified in docs/DESIGN_SYSTEM.md.
+ * The two palettes are the "two distinct themes" the product ships:
+ *
+ *   normal    — Normal Mode. A refined light productivity environment: calm
+ *               near-white canvas, graphite text, one restrained indigo accent,
+ *               low visual noise, hairline separation. Maps to ui.theme "light".
+ *
+ *   advanced  — Advanced Mode. A high-end technical command centre: deep
+ *               blue-black planes, cool off-white text, an electric-blue accent
+ *               with controlled glow, brighter status colours, technical panel
+ *               treatments (edge highlight, faint grid). Maps to ui.theme
+ *               "dark". Not a "hacker" look — restrained, data-forward.
+ *
+ * The light values still trace back to design/titan_controls_core/DESIGN.md
+ * (indigo family, 8px grid, Inter, the elevation model). The advanced palette
+ * is a deliberate second identity built on the same relationships: the tonal
+ * step between layers, the muted-vs-primary text ratio, and the "status is
+ * never colour alone" rule are all preserved.
  */
 QtObject {
     id: tokens
 
-    // ---------------------------------------------------------------------
-    // COLOUR — Material 3 role names, exactly as the design file supplies them
-    // ---------------------------------------------------------------------
-    readonly property QtObject color: QtObject {
-        // surfaces
-        readonly property color surface: "#f7f9fb"
-        readonly property color surfaceDim: "#d8dadc"
-        readonly property color surfaceBright: "#f7f9fb"
-        readonly property color surfaceContainerLowest: "#ffffff"
-        readonly property color surfaceContainerLow: "#f2f4f6"
-        readonly property color surfaceContainer: "#eceef0"
-        readonly property color surfaceContainerHigh: "#e6e8ea"
-        readonly property color surfaceContainerHighest: "#e0e3e5"
-        readonly property color surfaceVariant: "#e0e3e5"
-        readonly property color surfaceTint: "#4d44e3"
-        readonly property color background: "#f7f9fb"
+    // =====================================================================
+    // NORMAL MODE — light, productivity
+    // =====================================================================
+    readonly property QtObject normal: QtObject {
+        // --- surfaces (canvas -> raised) ---
+        readonly property color background:      "#f4f5f7"
+        readonly property color surface:         "#fafbfc"
+        readonly property color surfaceLow:      "#eef0f3"   // sidebar / sub-nav plane
+        readonly property color surfaceCard:     "#ffffff"   // cards, panels
+        readonly property color surfaceElevated: "#ffffff"   // modals, popovers (carried by shadow)
+        readonly property color surfaceHover:    "#eceef2"
+        readonly property color surfaceSunken:   "#e9ebef"   // tracks, insets
+        readonly property color surfaceInput:    "#ffffff"
 
-        // content
-        readonly property color textOnSurface: "#191c1e"
-        readonly property color textOnSurfaceVariant: "#464555"
-        readonly property color textOnBackground: "#191c1e"
-        readonly property color inverseSurface: "#2d3133"
-        readonly property color inverseOnSurface: "#eff1f3"
+        // --- text ---
+        readonly property color text:            "#1b1f24"
+        readonly property color textMuted:       "#565d67"
+        readonly property color textSubtle:      "#828a95"
+        readonly property color textOnAccent:    "#ffffff"
+        readonly property color textOnAccentSoft:"#3730a3"
 
-        // outline
-        readonly property color outline: "#777587"
-        readonly property color outlineVariant: "#c7c4d8"
+        // --- lines ---
+        readonly property color border:          "#dfe3e9"
+        readonly property color borderStrong:    "#ccd2db"
+        readonly property color borderSubtle:    Qt.rgba(0.086, 0.098, 0.129, 0.07)
+        readonly property color divider:         Qt.rgba(0.086, 0.098, 0.129, 0.09)
 
-        // primary (indigo)
-        readonly property color primary: "#3525cd"
-        readonly property color textOnPrimary: "#ffffff"
-        readonly property color primaryContainer: "#4f46e5"
-        readonly property color textOnPrimaryContainer: "#dad7ff"
-        readonly property color inversePrimary: "#c3c0ff"
-        readonly property color primaryFixed: "#e2dfff"
-        readonly property color primaryFixedDim: "#c3c0ff"
-        readonly property color textOnPrimaryFixed: "#0f0069"
-        readonly property color textOnPrimaryFixedVariant: "#3323cc"
+        // --- accent (indigo) ---
+        readonly property color accent:          "#4f46e5"
+        readonly property color accentHover:     "#4338ca"
+        readonly property color accentSoft:      "#ecebfd"
+        readonly property color navActiveFill:   "#4f46e5"
+        readonly property color navActiveText:   "#ffffff"
+        readonly property color navActiveBar:    "#312bb0"
+        readonly property color secondary:       "#5b6572"
+        readonly property color secondarySoft:   "#e7ebf1"
 
-        // secondary (slate)
-        readonly property color secondary: "#505f76"
-        readonly property color textOnSecondary: "#ffffff"
-        readonly property color secondaryContainer: "#d0e1fb"
-        readonly property color textOnSecondaryContainer: "#54647a"
-        readonly property color secondaryFixed: "#d3e4fe"
-        readonly property color secondaryFixedDim: "#b7c8e1"
-        readonly property color textOnSecondaryFixed: "#0b1c30"
-        readonly property color textOnSecondaryFixedVariant: "#38485d"
+        // --- status ---
+        readonly property color success:         "#15803d"
+        readonly property color successText:     "#15703a"
+        readonly property color successFill:     Qt.rgba(0.082, 0.502, 0.239, 0.11)
+        readonly property color warning:         "#c2670c"
+        readonly property color warningText:     "#9a4d07"
+        readonly property color warningFill:     Qt.rgba(0.761, 0.404, 0.047, 0.12)
+        readonly property color danger:          "#dc2626"
+        readonly property color dangerText:      "#c01d1d"
+        readonly property color dangerFill:      Qt.rgba(0.863, 0.149, 0.149, 0.10)
+        readonly property color info:            "#2563eb"
+        readonly property color infoText:        "#1d4ed8"
+        readonly property color infoFill:        Qt.rgba(0.145, 0.388, 0.922, 0.10)
 
-        // tertiary (burnt orange)
-        readonly property color tertiary: "#7e3000"
-        readonly property color textOnTertiary: "#ffffff"
-        readonly property color tertiaryContainer: "#a44100"
-        readonly property color textOnTertiaryContainer: "#ffd2be"
-        readonly property color tertiaryFixed: "#ffdbcc"
-        readonly property color tertiaryFixedDim: "#ffb695"
-        readonly property color textOnTertiaryFixed: "#351000"
-        readonly property color textOnTertiaryFixedVariant: "#7b2f00"
+        // --- interaction ---
+        readonly property color pressedOverlay:  Qt.rgba(0.086, 0.098, 0.129, 0.07)
+        readonly property color selectedFill:    "#ecebfd"
+        readonly property color focusRing:       "#4f46e5"
+        readonly property color disabledFill:    "#eceef2"
+        readonly property color disabledText:    "#a6acb6"
 
-        // error
-        readonly property color error: "#ba1a1a"
-        readonly property color textOnError: "#ffffff"
-        readonly property color errorContainer: "#ffdad6"
-        readonly property color textOnErrorContainer: "#93000a"
+        readonly property color scrim:           Qt.rgba(0.07, 0.08, 0.11, 0.34)
 
-        // Status colours. Success/warning come from the status chips in the
-        // Operations Center design (bg-[#16a34a]/10 + text-[#15803d];
-        // amber-500/10 + amber-700). The design system file has no success or
-        // warning role, so they are recorded here as page-level values.
-        readonly property color success: "#16a34a"
-        readonly property color textOnSuccessContainer: "#15803d"
-        readonly property color successContainer: Qt.rgba(0.086, 0.639, 0.290, 0.10)
-        readonly property color warning: "#f59e0b"          // amber-500
-        readonly property color textOnWarningContainer: "#b45309" // amber-700
-        readonly property color warningContainer: Qt.rgba(0.961, 0.620, 0.043, 0.10)
+        // --- mode character (mostly inert in Normal Mode) ---
+        readonly property color glow:            "transparent"
+        readonly property color gridLine:        "transparent"
+        readonly property color panelEdge:       Qt.rgba(1, 1, 1, 0.55)
     }
 
-    // ---------------------------------------------------------------------
-    // TYPOGRAPHY — Inter throughout, per the design system
-    // ---------------------------------------------------------------------
+    // =====================================================================
+    // ADVANCED MODE — dark, technical command centre
+    // =====================================================================
+    readonly property QtObject advanced: QtObject {
+        // --- surfaces (canvas -> raised) ---
+        readonly property color background:      "#0a0d13"
+        readonly property color surface:         "#0e121a"
+        readonly property color surfaceLow:      "#0c0f16"   // sidebar / sub-nav plane
+        readonly property color surfaceCard:     "#141a24"   // cards, panels
+        readonly property color surfaceElevated: "#1a2130"   // modals, popovers
+        readonly property color surfaceHover:    "#1c2432"
+        readonly property color surfaceSunken:   "#080a10"
+        readonly property color surfaceInput:    "#10151e"
+
+        // --- text ---
+        readonly property color text:            "#e6ebf3"
+        readonly property color textMuted:       "#97a4ba"
+        readonly property color textSubtle:      "#6b7994"
+        readonly property color textOnAccent:    "#08111f"
+        readonly property color textOnAccentSoft:"#aecaff"
+
+        // --- lines ---
+        readonly property color border:          "#252f41"
+        readonly property color borderStrong:    "#35435e"
+        readonly property color borderSubtle:    Qt.rgba(0.44, 0.56, 0.8, 0.12)
+        readonly property color divider:         Qt.rgba(0.44, 0.56, 0.8, 0.10)
+
+        // --- accent (electric blue) ---
+        readonly property color accent:          "#5b8cff"
+        readonly property color accentHover:     "#79a4ff"
+        readonly property color accentSoft:      Qt.rgba(0.357, 0.549, 1.0, 0.14)
+        readonly property color navActiveFill:   Qt.rgba(0.357, 0.549, 1.0, 0.13)
+        readonly property color navActiveText:   "#d6e2ff"
+        readonly property color navActiveBar:    "#5b8cff"
+        readonly property color secondary:       "#8ea3c4"
+        readonly property color secondarySoft:   "#1b2536"
+
+        // --- status (brighter, still paired with an icon/label everywhere) ---
+        readonly property color success:         "#35d492"
+        readonly property color successText:     "#63e3ac"
+        readonly property color successFill:     Qt.rgba(0.208, 0.831, 0.573, 0.15)
+        readonly property color warning:         "#f5b13c"
+        readonly property color warningText:     "#ffc873"
+        readonly property color warningFill:     Qt.rgba(0.961, 0.694, 0.235, 0.15)
+        readonly property color danger:          "#ff6b6b"
+        readonly property color dangerText:      "#ff9d9d"
+        readonly property color dangerFill:      Qt.rgba(1.0, 0.42, 0.42, 0.15)
+        readonly property color info:            "#5b8cff"
+        readonly property color infoText:        "#aecaff"
+        readonly property color infoFill:        Qt.rgba(0.357, 0.549, 1.0, 0.14)
+
+        // --- interaction ---
+        readonly property color pressedOverlay:  Qt.rgba(1, 1, 1, 0.05)
+        readonly property color selectedFill:    Qt.rgba(0.357, 0.549, 1.0, 0.12)
+        readonly property color focusRing:       "#5b8cff"
+        readonly property color disabledFill:    "#161c27"
+        readonly property color disabledText:    "#4d596e"
+
+        readonly property color scrim:           Qt.rgba(0.02, 0.03, 0.05, 0.64)
+
+        // --- mode character ---
+        readonly property color glow:            Qt.rgba(0.357, 0.549, 1.0, 0.38)
+        readonly property color gridLine:        Qt.rgba(0.44, 0.56, 0.8, 0.05)
+        readonly property color panelEdge:       Qt.rgba(0.357, 0.549, 1.0, 0.22)
+    }
+
+    // =====================================================================
+    // TYPOGRAPHY — Inter throughout; a mono family for numeric / technical text.
+    // Sizes stay at or above the 12px accessibility floor for label-md and 14px
+    // for body-sm (docs/QML_ARCHITECTURE.md §9); headings are tightened a step
+    // so the UI reads as an application rather than a marketing page.
+    // =====================================================================
     readonly property string fontFamily: "Inter"
     readonly property string fontFamilyFallback: "Segoe UI"
+    readonly property string monoFamily: "Cascadia Mono"
+    readonly property string monoFamilyFallback: "Consolas"
 
     readonly property QtObject type: QtObject {
-        // name: [size, lineHeight, weight, letterSpacing(em)]
         readonly property QtObject displayLg: QtObject {
-            readonly property int size: 48
-            readonly property int lineHeight: 56
-            readonly property int weight: Font.DemiBold   // 600
+            readonly property int size: 44
+            readonly property int lineHeight: 52
+            readonly property int weight: Font.DemiBold
             readonly property real tracking: -0.02
         }
         readonly property QtObject headlineLg: QtObject {
-            readonly property int size: 32
-            readonly property int lineHeight: 40
-            readonly property int weight: Font.DemiBold   // 600
-            readonly property real tracking: -0.01
+            readonly property int size: 30
+            readonly property int lineHeight: 38
+            readonly property int weight: Font.DemiBold
+            readonly property real tracking: -0.015
         }
         readonly property QtObject headlineMd: QtObject {
-            readonly property int size: 24
-            readonly property int lineHeight: 32
-            readonly property int weight: Font.Medium     // 500
+            readonly property int size: 22
+            readonly property int lineHeight: 30
+            readonly property int weight: Font.DemiBold
             readonly property real tracking: -0.01
         }
         readonly property QtObject bodyLg: QtObject {
-            readonly property int size: 18
-            readonly property int lineHeight: 28
-            readonly property int weight: Font.Normal     // 400
-            readonly property real tracking: 0
-        }
-        readonly property QtObject bodyMd: QtObject {
-            readonly property int size: 16
-            readonly property int lineHeight: 24
+            readonly property int size: 17
+            readonly property int lineHeight: 27
             readonly property int weight: Font.Normal
             readonly property real tracking: 0
         }
-        // The workhorse for grids and sidebars, per the design system.
+        readonly property QtObject bodyMd: QtObject {
+            readonly property int size: 15
+            readonly property int lineHeight: 23
+            readonly property int weight: Font.Normal
+            readonly property real tracking: 0
+        }
+        // The workhorse for grids, sidebars and secondary text.
         readonly property QtObject bodySm: QtObject {
             readonly property int size: 14
             readonly property int lineHeight: 20
@@ -141,14 +214,14 @@ QtObject {
         readonly property QtObject labelMd: QtObject {
             readonly property int size: 12
             readonly property int lineHeight: 16
-            readonly property int weight: Font.Medium     // 500
+            readonly property int weight: Font.Medium
             readonly property real tracking: 0.02
         }
     }
 
-    // ---------------------------------------------------------------------
+    // =====================================================================
     // SPACING — strict 8px linear grid
-    // ---------------------------------------------------------------------
+    // =====================================================================
     readonly property QtObject space: QtObject {
         readonly property int xs: 4
         readonly property int sm: 8
@@ -156,38 +229,32 @@ QtObject {
         readonly property int md: 16
         readonly property int lg: 24
         readonly property int xl: 32
-        readonly property int xxl: 48    // design token "2xl"
-        readonly property int xxxl: 64   // design token "3xl"
+        readonly property int xxl: 48
+        readonly property int xxxl: 64
     }
 
-    // ---------------------------------------------------------------------
+    // =====================================================================
     // RADIUS
-    // ---------------------------------------------------------------------
+    // =====================================================================
     readonly property QtObject radius: QtObject {
-        readonly property int sm: 4      // 0.25rem — checkboxes, tags
-        readonly property int base: 8    // 0.5rem  — cards, inputs, buttons
-        readonly property int md: 12     // 0.75rem
-        readonly property int lg: 16     // 1rem    — large containers
-        readonly property int xl: 24     // 1.5rem
+        readonly property int sm: 5
+        readonly property int base: 9      // cards, inputs, buttons
+        readonly property int md: 13
+        readonly property int lg: 18       // modals, large containers
+        readonly property int xl: 26
         readonly property int pill: 9999
     }
 
-    // ---------------------------------------------------------------------
-    // ELEVATION — the design's dual-shadow "product shadow" approach
-    //
-    // Qt Quick has no CSS box-shadow. These describe the intent; the Elevated
-    // component renders them with a MultiEffect shadow (or a flat border on
-    // low-end hardware — see Theme.effectsEnabled).
-    // ---------------------------------------------------------------------
+    // =====================================================================
+    // ELEVATION — the dual "product shadow" intent. Surface renders it with a
+    // single MultiEffect pass (or a hairline under reduced motion).
+    // =====================================================================
     readonly property QtObject elevation: QtObject {
-        // Layer 1: sidebar / sub-navigation — no shadow at all
         readonly property QtObject level0: QtObject {
             readonly property real blur: 0
             readonly property real y: 0
             readonly property real opacity: 0
         }
-        // Layer 2: cards and panels — 0 1px 2px rgba(0,0,0,.05)
-        //                           + 0 4px 12px rgba(0,0,0,.03)
         readonly property QtObject level1: QtObject {
             readonly property real blur: 2
             readonly property real y: 1
@@ -196,67 +263,63 @@ QtObject {
         readonly property QtObject level2: QtObject {
             readonly property real blur: 12
             readonly property real y: 4
-            readonly property real opacity: 0.03
+            readonly property real opacity: 0.04
         }
-        // Layer 3: modals and popovers — 0 20px 40px rgba(0,0,0,.1)
         readonly property QtObject level3: QtObject {
             readonly property real blur: 40
-            readonly property real y: 20
-            readonly property real opacity: 0.10
+            readonly property real y: 18
+            readonly property real opacity: 0.12
         }
     }
 
-    // ---------------------------------------------------------------------
-    // MOTION — 150ms ease-in-out hover; 0.98 scale on press
-    // ---------------------------------------------------------------------
+    // =====================================================================
+    // MOTION — 150ms hover; ~0.98 press. Advanced Mode keeps the same base
+    // durations (productivity) and adds a slow glow pulse for live states.
+    // =====================================================================
     readonly property QtObject motion: QtObject {
         readonly property int instant: 0
-        readonly property int fast: 120
-        readonly property int normal: 150     // the design's stated hover duration
-        readonly property int slow: 250
-        readonly property int easing: Easing.InOutQuad
-        readonly property real pressScale: 0.98
+        readonly property int fast: 110
+        readonly property int normal: 150
+        readonly property int slow: 240
+        readonly property int emphasis: 320
+        readonly property int pulse: 1600
+        readonly property int easing: Easing.OutCubic
+        readonly property int easingInOut: Easing.InOutQuad
+        readonly property real pressScale: 0.985
     }
 
-    // ---------------------------------------------------------------------
-    // LAYOUT — responsive breakpoints, sidebar, and spacing
-    // ---------------------------------------------------------------------
+    // =====================================================================
+    // LAYOUT — responsive breakpoints, sidebar, spacing
+    // =====================================================================
     readonly property QtObject layout: QtObject {
-        readonly property int sidebarWidth: 280
-        readonly property int sidebarCollapsedWidth: 72   // NOT SPECIFIED by design
-        readonly property int headerHeight: 56            // h-14 in the page designs
+        readonly property int sidebarWidth: 264
+        readonly property int sidebarCollapsedWidth: 72
+        readonly property int headerHeight: 60
         readonly property int contentMaxWidth: 1440
 
-        // Responsive breakpoints (width thresholds)
-        readonly property int breakpointXs: 320      // mobile
-        readonly property int breakpointSm: 640      // tablet
-        readonly property int breakpointNarrow: 768  // narrow window — sidebar hides
-        readonly property int breakpointMd: 1024     // laptop/compact
-        readonly property int breakpointLg: 1280     // desktop
-        readonly property int breakpointXl: 1600     // large desktop
-        readonly property int breakpointXxl: 1920    // extra large
+        readonly property int breakpointXs: 320
+        readonly property int breakpointSm: 640
+        readonly property int breakpointNarrow: 768
+        readonly property int breakpointMd: 1024
+        readonly property int breakpointLg: 1280
+        readonly property int breakpointXl: 1600
+        readonly property int breakpointXxl: 1920
 
-        // Sidebar modes:
-        //   wide    >= breakpointLg  — 280px rail, icon + label
-        //   compact <  breakpointLg  —  72px icon rail
-        //   narrow  <  breakpointNarrow — hidden; the header menu opens a drawer
         readonly property string sidebarModeWide: "wide"
         readonly property string sidebarModeCompact: "compact"
         readonly property string sidebarModeNarrow: "narrow"
 
-        // Responsive margins (scale with breakpoint)
         readonly property int pageMarginXs: 12
         readonly property int pageMarginSm: 16
         readonly property int pageMarginMd: 24
         readonly property int pageMarginLg: 32
         readonly property int pageMarginXl: 48
 
-        // Legacy properties for compatibility
         readonly property int pageMarginDesktop: 32
         readonly property int pageMarginWide: 48
         readonly property int gridColumns: 12
         readonly property int gridGutter: 24
-        readonly property int controlHeight: 40           // min input height
+        readonly property int controlHeight: 40
         readonly property int compactBreakpoint: 1024
     }
 }

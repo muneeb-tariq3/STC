@@ -53,14 +53,24 @@ Surface {
             Layout.preferredWidth: 0
             Layout.minimumWidth: 0
             Layout.maximumWidth: column.width
-            spacing: Theme.space.sm
+            spacing: Theme.space.md
             visible: root.title !== ""
 
-            Icon {
-                name: root.iconName
+            Rectangle {
                 visible: root.iconName !== ""
-                size: 22
-                color: Theme.primary
+                Layout.alignment: Qt.AlignTop
+                width: 30
+                height: 30
+                radius: Theme.radius.base
+                color: Theme.primarySoft
+                antialiasing: true
+
+                Icon {
+                    anchors.centerIn: parent
+                    name: root.iconName
+                    size: 18
+                    color: Theme.primary
+                }
             }
 
             ColumnLayout {

@@ -75,15 +75,17 @@ PageScaffold {
         Divider { Layout.fillWidth: true }
 
         SettingRow {
-            label: "Theme"
-            description: "The supplied design is light-first; dark is derived."
+            label: "Mode"
+            description: "Normal is a refined light workspace for everyday work. "
+                         + "Advanced is a dark, data-forward command centre for power "
+                         + "workflows. Auto follows your operating system."
 
             SegmentedControl {
-                implicitWidth: 260
+                implicitWidth: 300
                 options: [
-                    { value: "light",  label: "Light" },
-                    { value: "dark",   label: "Dark" },
-                    { value: "system", label: "System" },
+                    { value: "light",  label: "Normal" },
+                    { value: "dark",   label: "Advanced" },
+                    { value: "system", label: "Auto" },
                 ]
                 value: ThemeCtl.theme
                 onSelected: function (v) { ThemeCtl.setTheme(v); }

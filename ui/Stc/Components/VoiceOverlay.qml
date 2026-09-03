@@ -54,6 +54,16 @@ Item {
         NumberAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
     }
 
+    // BUG-6: the keyboard confirm/cancel handlers below need focus to fire.
+    // A spoken confirmation replaces a modal, so it is safe to take focus here
+    // and hand it back when the prompt clears.
+    onConfirmingChanged: {
+        if (confirming)
+            forceActiveFocus();
+        else
+            focus = false;
+    }
+
     // Rises into place, matching the toast's motion.
     transform: Translate {
         y: root.active ? 0 : 12

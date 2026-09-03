@@ -213,21 +213,18 @@ PageScaffold {
             }
         }
 
-        // The control's 220px floor and the caption together need ~500px;
-        // narrower than that they stack instead of overflowing the card.
-        GridLayout {
+        // Mode on top, the "keeps running" note beneath it. Stacked at every
+        // width — the note is secondary text and never needs to sit beside the
+        // control, which is what used to overlap it in a zero-width grid cell.
+        ColumnLayout {
             Layout.fillWidth: true
-            columns: root.width < 560 ? 1 : 2
-            columnSpacing: Theme.space.md
-            rowSpacing: Theme.space.xs
+            spacing: Theme.space.xs
 
             SegmentedControl {
-                Layout.column: 0
-                Layout.row: 0
-                Layout.fillWidth: root.width < 560
+                Layout.fillWidth: true
                 Layout.preferredWidth: 320
-                Layout.maximumWidth: root.width < 560 ? -1 : 360
-                Layout.minimumWidth: 220
+                Layout.maximumWidth: 360
+                Layout.minimumWidth: 200
                 options: [
                     { value: "deep", label: "Deep Research" },
                     { value: "web",  label: "Quick Web" }
@@ -237,9 +234,7 @@ PageScaffold {
             }
 
             StcText {
-                Layout.column: root.width < 560 ? 0 : 1
-                Layout.row: root.width < 560 ? 1 : 0
-                Layout.fillWidth: root.width < 560
+                Layout.fillWidth: true
                 Layout.preferredWidth: 0
                 Layout.minimumWidth: 0
                 text: "The search keeps running if you leave this page."
@@ -247,8 +242,6 @@ PageScaffold {
                 subtle: true
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
-                Layout.maximumWidth: root.width < 560 ? -1 : 260
-                horizontalAlignment: root.width < 560 ? Text.AlignLeft : Text.AlignRight
             }
         }
     }
@@ -298,12 +291,13 @@ PageScaffold {
                 model: root.stageOrder
 
                 RowLayout {
+                    id: stageSeg
                     required property var modelData
                     required property int index
 
                     readonly property int stageIdx: root._stageIndex(root._stage)
-                    readonly property bool done: root.stageIdx > index
-                    readonly property bool current: root.stageIdx === index
+                    readonly property bool done: stageSeg.stageIdx > stageSeg.index
+                    readonly property bool current: stageSeg.stageIdx === stageSeg.index
 
                     Layout.fillWidth: true
                     spacing: 2
@@ -312,12 +306,15 @@ PageScaffold {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 4
                         radius: 2
-                        color: parent.done ? Theme.primary
-                             : parent.current ? Theme.primarySoft
+                        // `parent` here is this Rectangle, not the RowLayout —
+                        // reference the delegate by id so the pulse actually
+                        // runs and the current stage lights.
+                        color: stageSeg.done ? Theme.primary
+                             : stageSeg.current ? Theme.primarySoft
                              : Theme.surfaceHover
 
                         SequentialAnimation on opacity {
-                            running: parent.current
+                            running: stageSeg.current
                             loops: Animation.Infinite
                             NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutQuad }
                             NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutQuad }

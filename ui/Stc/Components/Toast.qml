@@ -3,21 +3,17 @@ import QtQuick.Layouts
 import Stc.Theme
 
 /*
- * Transient confirmation.
- *
- * NOT SPECIFIED by the supplied design; derived from its dialog treatment —
- * level-3 surface, 8px radius, body-sm text, status colour on the leading
- * icon only.
- *
- * This is where STC's spoken replies appear on screen, so it must stay legible
- * at a glance and never steal focus.
+ * Transient confirmation — the level-3 floating surface, status colour on the
+ * leading icon and a thin status rail down the left edge. This is where STC's
+ * spoken replies appear on screen, so it wraps rather than truncates and never
+ * steals focus.
  */
 Surface {
     id: root
 
     property string message: ""
     property string severity: "info"   // info | success | warning | error
-    property int duration: 3200
+    property int duration: 3600
 
     readonly property color _accent: {
         switch (severity) {
@@ -44,9 +40,9 @@ Surface {
     }
 
     elevation: 3
-    radius: Theme.radius.base
-    implicitWidth: Math.min(row.implicitWidth + Theme.space.lg * 2, 460)
-    implicitHeight: 48
+    radius: Theme.radius.md
+    implicitWidth: parent ? Math.min(440, parent.width - Theme.space.xxl) : 420
+    implicitHeight: Math.max(52, row.implicitHeight + Theme.space.md * 2)
 
     opacity: 0
     visible: opacity > 0
@@ -55,20 +51,33 @@ Surface {
     }
 
     transform: Translate {
-        y: root.opacity > 0 ? 0 : 12
+        y: root.opacity > 0 ? 0 : 14
         Behavior on y {
             NumberAnimation { duration: Theme.durationSlow; easing.type: Theme.easing }
         }
     }
 
+    // Status rail.
+    Rectangle {
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        anchors.margins: 1
+        width: 3
+        radius: 1.5
+        color: root._accent
+    }
+
     RowLayout {
         id: row
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
         anchors.leftMargin: Theme.space.lg
         anchors.rightMargin: Theme.space.lg
-        spacing: Theme.space.sm
+        spacing: Theme.space.md
 
         Icon {
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 1
             name: root._icon
             size: 20
             color: root._accent
@@ -78,6 +87,9 @@ Surface {
             Layout.fillWidth: true
             text: root.message
             variant: "body-sm"
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+            maximumLineCount: 4
         }
     }
 

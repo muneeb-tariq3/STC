@@ -30,6 +30,9 @@ Text {
     font.weight: filled ? Font.DemiBold : Font.Normal
 
     color: Theme.textMuted
+    Behavior on color {
+        ColorAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+    }
     verticalAlignment: Text.AlignVCenter
     horizontalAlignment: Text.AlignHCenter
     renderType: Text.NativeRendering

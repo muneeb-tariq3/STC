@@ -63,11 +63,13 @@ Rectangle {
             StcText {
                 text: root.event.allDay ? "All day" : root._startClock
                 variant: "body-sm"
+                mono: !root.event.allDay
                 font.weight: Font.DemiBold
             }
             StcText {
                 text: root._endClock
                 variant: "label-md"
+                mono: true
                 subtle: true
                 visible: text !== "" && !root.event.allDay
             }
@@ -75,10 +77,13 @@ Rectangle {
 
         Rectangle {
             Layout.fillHeight: true
+            Layout.topMargin: Theme.space.xs
+            Layout.bottomMargin: Theme.space.xs
             Layout.preferredWidth: 3
             radius: 1.5
             color: root._spine
             antialiasing: true
+            opacity: hover.hovered ? 1 : 0.75
         }
 
         // --- body ------------------------------------------------------

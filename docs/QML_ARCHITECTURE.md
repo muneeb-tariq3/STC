@@ -283,10 +283,18 @@ Only these animate. Anything not listed does not.
 
 All durations come from `Theme.duration*`, which return **0** under reduced
 motion. Looping animations bind `running` to visibility, so nothing animates
-off-screen.
+off-screen. Base easing is `Theme.easing` (`Easing.OutCubic`) for state changes
+and entrances; `Theme.easingInOut` (`Easing.InOutQuad`) for symmetric loops.
+
+The redesign adds a small, bounded set: a 110ms text-colour transition on
+`StcText`, a 6px page-fade rise on the shell `Loader`, the sliding nav-rail
+indicator + its `Theme.glowEnabled` halo, the `SegmentedControl` focus ring,
+and (Advanced Mode only) the `LoadingState` scan bar. All honour reduced motion.
 
 Forbidden: parallax, spring/bounce easing, animated gradients, per-frame blur,
-anything with `Animation.Infinite` that is not tied to a live state.
+anything with `Animation.Infinite` that is not tied to a live state. Glow
+(`MultiEffect` with `Theme.glow`) is confined to the nav rail, the brand mark,
+focus halos and live pulses — never buttons, cards or list rows.
 
 ---
 

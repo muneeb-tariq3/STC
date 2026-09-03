@@ -28,7 +28,7 @@ Surface {
 
     elevation: 1
     radius: Theme.radius.base
-    color: Qt.darker(Theme.surfaceLow, 1.05)
+    color: Theme.surfaceSunken
     borderColor: Theme.borderSubtle
     implicitHeight: layout.implicitHeight + Theme.space.md * 2
 
@@ -77,7 +77,7 @@ Surface {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(codeArea.implicitHeight, 320)
             radius: Theme.radius.sm
-            color: Qt.darker(root.color, 1.08)
+            color: Theme.advanced ? Qt.lighter(root.color, 1.5) : Qt.darker(root.color, 1.03)
             border.width: 1
             border.color: Theme.borderSubtle
             clip: true
@@ -93,7 +93,9 @@ Surface {
                     id: codeArea
                     objectName: "codeBlockArea"
                     text: root.code
-                    font.family: "Consolas, Courier New, monospace"
+                    // BUG-1: `font.family` takes one family name, not a CSS
+                    // stack. Theme.monoFamily resolves against installed fonts.
+                    font.family: Theme.monoFamily
                     font.pixelSize: Theme.type.bodySm.size
                     font.weight: Font.Normal
                     color: Theme.text

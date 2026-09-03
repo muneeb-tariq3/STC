@@ -6,134 +6,164 @@ import Stc.Theme
  * Resolved theme.
  *
  * Components read `Theme.*`, never `Tokens.*`. This indirection is what lets
- * the same component tree render light or dark: only the role assignments
- * below change.
+ * the same component tree render either mode: only the palette pointer below
+ * changes.
  *
- * The supplied design is light-only ("White-first philosophy"). The dark
- * palette here is DERIVED, not supplied — see docs/DESIGN_SYSTEM.md, where
- * each derived value is listed. It exists so the architecture supports a dark
- * scheme; it is not a claim about the designer's intent.
+ * STC ships two visually distinct themes on one architecture:
  *
- * `Theme.isDark` follows the Python-side ThemeBridge, which owns the persisted
- * preference.
+ *   Normal Mode   (isDark === false)  refined light productivity environment
+ *   Advanced Mode (isDark === true)   futuristic technical command centre
+ *
+ * They are selected through the existing `ui.theme` preference — "light" is
+ * Normal, "dark" is Advanced, "system" follows the OS. `Theme.isDark` follows
+ * the Python-side ThemeBridge, which owns the persisted choice; `Main.qml`
+ * binds it here at startup because a singleton cannot reach a context property.
+ *
+ * `Theme.mode` / `Theme.advanced` are the names components use when a treatment
+ * genuinely differs between the two (a glow, a panel edge, a grid overlay) —
+ * never for colour, which always comes from a role below.
  */
 QtObject {
     id: theme
 
-    // Writable, not bound: a singleton cannot reliably reach a context
-    // property, so Main.qml binds these to the ThemeCtl bridge at startup.
-    // Left at their defaults, this file still loads standalone in a QML
-    // preview tool.
+    // Written by Main.qml from the ThemeCtl bridge. Defaults keep this file
+    // loadable standalone in a QML preview tool.
     property bool isDark: false
     property bool reducedMotion: false
 
+    readonly property string mode: isDark ? "advanced" : "normal"
+    readonly property bool advanced: isDark
+    readonly property QtObject _p: isDark ? Tokens.advanced : Tokens.normal
+
     // ---------------------------------------------------------------------
-    // Surfaces
+    // Surfaces — canvas up to the highest floating panel
     // ---------------------------------------------------------------------
-    readonly property color background:  isDark ? "#15171a" : Tokens.color.background
-    readonly property color surface:     isDark ? "#1a1d21" : Tokens.color.surface
-
-    // Layer 1 — sidebar. Ghost gray, no shadow.
-    readonly property color surfaceLow:  isDark ? "#1f2226" : Tokens.color.surfaceContainer
-
-    // Layer 2 — cards and panels. Pure white on light.
-    readonly property color surfaceCard: isDark ? "#24282d" : Tokens.color.surfaceContainerLowest
-
-    // Hover fill for rows and nav items.
-    readonly property color surfaceHover: isDark ? "#2b3037" : Tokens.color.surfaceContainerHigh
-    readonly property color surfaceSunken: isDark ? "#141619" : Tokens.color.surfaceContainerLow
+    readonly property color background:      _p.background
+    readonly property color surface:         _p.surface
+    readonly property color surfaceLow:      _p.surfaceLow
+    readonly property color surfaceCard:     _p.surfaceCard
+    readonly property color surfaceElevated: _p.surfaceElevated
+    readonly property color surfaceHover:    _p.surfaceHover
+    readonly property color surfaceSunken:   _p.surfaceSunken
+    readonly property color surfaceInput:    _p.surfaceInput
 
     // ---------------------------------------------------------------------
     // Content
     // ---------------------------------------------------------------------
-    readonly property color text:        isDark ? "#e7eaee" : Tokens.color.textOnSurface
-    readonly property color textMuted:   isDark ? "#a2a8b4" : Tokens.color.textOnSurfaceVariant
-    readonly property color textSubtle:  isDark ? "#7c828e" : Tokens.color.outline
-    readonly property color textOnPrimary: Tokens.color.textOnPrimary
+    readonly property color text:              _p.text
+    readonly property color textMuted:         _p.textMuted
+    readonly property color textSubtle:        _p.textSubtle
+    readonly property color textOnPrimary:     _p.textOnAccent
+    readonly property color textOnPrimarySoft: _p.textOnAccentSoft
 
     // ---------------------------------------------------------------------
     // Lines
     // ---------------------------------------------------------------------
-    readonly property color border:      isDark ? "#31363d" : Tokens.color.outlineVariant
-
-    // Table rules and card hairlines. The design calls for a very light
-    // #F1F5F9-class line, lighter than the outline-variant token.
-    readonly property color borderSubtle: isDark ? Qt.rgba(1, 1, 1, 0.06)
-                                                 : Qt.rgba(0.05, 0.05, 0.1, 0.06)
+    readonly property color border:       _p.border
+    readonly property color borderStrong: _p.borderStrong
+    readonly property color borderSubtle: _p.borderSubtle
+    readonly property color divider:      _p.divider
 
     // ---------------------------------------------------------------------
-    // Brand
+    // Brand / accent
     // ---------------------------------------------------------------------
-    readonly property color primary:     isDark ? "#6f66ff" : Tokens.color.primary
-    readonly property color primaryHover: isDark ? "#8079ff" : Tokens.color.primaryContainer
-    readonly property color primarySoft:  isDark ? Qt.rgba(0.44, 0.40, 1.0, 0.16)
-                                                 : Tokens.color.primaryFixed
-    readonly property color textOnPrimarySoft: isDark ? "#c3c0ff" : Tokens.color.textOnPrimaryFixed
+    readonly property color primary:      _p.accent
+    readonly property color primaryHover: _p.accentHover
+    readonly property color primarySoft:  _p.accentSoft
+    readonly property color accent:       _p.accent
 
-    // The active sidebar item: primary-container fill, on-primary-container
-    // text — taken directly from the page designs.
-    readonly property color navActiveFill: isDark ? "#3b34b8" : Tokens.color.primaryContainer
-    readonly property color navActiveText: isDark ? "#e4e2ff" : "#ffffff"
+    readonly property color navActiveFill: _p.navActiveFill
+    readonly property color navActiveText: _p.navActiveText
+    readonly property color navActiveBar:  _p.navActiveBar
 
-    readonly property color secondary:   isDark ? "#93a3ba" : Tokens.color.secondary
-    readonly property color secondarySoft: isDark ? "#2a3442" : Tokens.color.secondaryContainer
+    readonly property color secondary:     _p.secondary
+    readonly property color secondarySoft: _p.secondarySoft
 
     // ---------------------------------------------------------------------
     // Status
     // ---------------------------------------------------------------------
-    readonly property color success:     Tokens.color.success
-    readonly property color successText: isDark ? "#5ddb90" : Tokens.color.textOnSuccessContainer
-    readonly property color successFill: isDark ? Qt.rgba(0.086, 0.639, 0.290, 0.18)
-                                               : Tokens.color.successContainer
+    readonly property color success:     _p.success
+    readonly property color successText: _p.successText
+    readonly property color successFill: _p.successFill
 
-    readonly property color warning:     Tokens.color.warning
-    readonly property color warningText: isDark ? "#f4c26a" : Tokens.color.textOnWarningContainer
-    readonly property color warningFill: isDark ? Qt.rgba(0.961, 0.620, 0.043, 0.18)
-                                               : Tokens.color.warningContainer
+    readonly property color warning:     _p.warning
+    readonly property color warningText: _p.warningText
+    readonly property color warningFill: _p.warningFill
 
-    readonly property color danger:      isDark ? "#ff6b6b" : Tokens.color.error
-    readonly property color dangerText:  isDark ? "#ffb4ab" : Tokens.color.textOnErrorContainer
-    readonly property color dangerFill:  isDark ? Qt.rgba(0.73, 0.10, 0.10, 0.18)
-                                               : Tokens.color.errorContainer
+    readonly property color danger:      _p.danger
+    readonly property color dangerText:  _p.dangerText
+    readonly property color dangerFill:  _p.dangerFill
 
-    readonly property color overlayScrim: Qt.rgba(0, 0, 0, isDark ? 0.55 : 0.28)
+    readonly property color info:        _p.info
+    readonly property color infoText:    _p.infoText
+    readonly property color infoFill:    _p.infoFill
 
     // ---------------------------------------------------------------------
-    // Pass-through groups — components read spacing/type/radius from Theme so
-    // they never need to import Tokens at all.
+    // Interaction states
+    // ---------------------------------------------------------------------
+    readonly property color pressedOverlay: _p.pressedOverlay
+    readonly property color selectedFill:   _p.selectedFill
+    readonly property color focusRing:      _p.focusRing
+    readonly property color disabledFill:   _p.disabledFill
+    readonly property color disabledText:   _p.disabledText
+
+    readonly property color overlayScrim:   _p.scrim
+
+    // ---------------------------------------------------------------------
+    // Mode character — a glow, a panel edge highlight, a faint technical grid.
+    // Inert in Normal Mode (transparent / white hairline); the command-centre
+    // treatment in Advanced Mode.
+    // ---------------------------------------------------------------------
+    readonly property color glow:      _p.glow
+    readonly property color gridLine:  _p.gridLine
+    readonly property color panelEdge: _p.panelEdge
+    readonly property bool glowEnabled: advanced && effectsEnabled
+
+    // ---------------------------------------------------------------------
+    // Pass-through scales — components read these from Theme so they never
+    // need to import Tokens.
     // ---------------------------------------------------------------------
     readonly property var space: Tokens.space
     readonly property var radius: Tokens.radius
     readonly property var type: Tokens.type
     readonly property var layout: Tokens.layout
     readonly property var elevation: Tokens.elevation
-    // Resolved against the fonts this machine actually has. Evaluated once
-    // per session, not per component.
+
     readonly property var _installedFonts: Qt.fontFamilies()
     readonly property string fontFamily:
         _installedFonts.indexOf(Tokens.fontFamily) >= 0 ? Tokens.fontFamily
                                                         : Tokens.fontFamilyFallback
+    readonly property string monoFamily:
+        _installedFonts.indexOf(Tokens.monoFamily) >= 0 ? Tokens.monoFamily
+      : _installedFonts.indexOf(Tokens.monoFamilyFallback) >= 0 ? Tokens.monoFamilyFallback
+      : "monospace"
     readonly property string iconFontFamily: "Material Symbols Outlined"
     readonly property bool iconFontAvailable:
         _installedFonts.indexOf(iconFontFamily) >= 0
 
     // ---------------------------------------------------------------------
     // Motion — every duration flows through here so "reduced motion" is a
-    // single switch rather than a hunt through every component.
+    // single switch. Advanced Mode uses the same base timings (productivity)
+    // and only differs in the pulse/glow envelope.
     // ---------------------------------------------------------------------
-    readonly property int durationFast:   reducedMotion ? 0 : Tokens.motion.fast
-    readonly property int durationNormal: reducedMotion ? 0 : Tokens.motion.normal
-    readonly property int durationSlow:   reducedMotion ? 0 : Tokens.motion.slow
+    readonly property int durationFast:     reducedMotion ? 0 : Tokens.motion.fast
+    readonly property int durationNormal:   reducedMotion ? 0 : Tokens.motion.normal
+    readonly property int durationSlow:     reducedMotion ? 0 : Tokens.motion.slow
+    readonly property int durationEmphasis: reducedMotion ? 0 : Tokens.motion.emphasis
+    readonly property int pulseDuration:    Tokens.motion.pulse
     readonly property int easing: Tokens.motion.easing
+    readonly property int easingInOut: Tokens.motion.easingInOut
     readonly property real pressScale: reducedMotion ? 1.0 : Tokens.motion.pressScale
 
-    // Drop shadows are the most expensive thing the design asks for. On
-    // reduced-motion (which STC also enables on low-end hardware) they are
-    // replaced by a hairline border, preserving the layering without the
-    // per-frame blur cost.
+    // Drop shadows and the Advanced-Mode glow are the most expensive things the
+    // design asks for. On reduced motion (which STC also enables on low-end
+    // hardware) they are replaced by a hairline border — the layering is
+    // preserved without the per-frame blur cost.
     readonly property bool effectsEnabled: !reducedMotion
 
+    // ---------------------------------------------------------------------
     // Responsive helpers — called by PageScaffold and components
+    // ---------------------------------------------------------------------
     function pageMarginFor(width) {
         if (width < Tokens.layout.breakpointSm)
             return Tokens.layout.pageMarginXs;
@@ -158,8 +188,6 @@ QtObject {
         return width >= Tokens.layout.breakpointLg;
     }
 
-    // The sidebar presentation for a given window width. One place decides the
-    // three states, so the shell and the sidebar can never disagree.
     function sidebarModeFor(width) {
         if (width < Tokens.layout.breakpointNarrow)
             return Tokens.layout.sidebarModeNarrow;

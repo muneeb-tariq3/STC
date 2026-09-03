@@ -80,9 +80,13 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 0
                         Layout.minimumWidth: 0
+                        Layout.bottomMargin: 2
                         text: root.overline
-                        variant: "body-md"
-                        muted: true
+                        variant: "label-md"
+                        color: Theme.primary
+                        font.weight: Font.DemiBold
+                        font.capitalization: Font.AllUppercase
+                        font.letterSpacing: 0.9
                         visible: root.overline !== ""
                         wrapMode: Text.WordWrap
                         elide: Text.ElideNone
@@ -101,8 +105,9 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 0
                         Layout.minimumWidth: 0
+                        Layout.topMargin: 2
                         text: root.subtitle
-                        variant: "body-md"
+                        variant: "body-sm"
                         muted: true
                         visible: root.subtitle !== ""
                         wrapMode: Text.WordWrap

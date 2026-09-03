@@ -2,15 +2,10 @@ import QtQuick
 import Stc.Theme
 
 /*
- * Loading indicator.
- *
- * NOT SPECIFIED by the supplied design. A three-dot pulse is used rather than
- * a spinner or a shimmering skeleton: skeleton shimmer repaints a large area
- * every frame, which is exactly the kind of idle cost the performance rules
- * forbid on the baseline machine.
- *
- * The animation stops entirely when the component is hidden, and is replaced
- * by static text under reduced motion.
+ * Loading indicator: a three-dot pulse (Normal Mode) or a sweeping scan bar
+ * (Advanced Mode) — both cheap, both stop entirely when hidden, both replaced
+ * by static text under reduced motion. Not a skeleton shimmer: that repaints a
+ * large area every frame, which the performance rules forbid.
  */
 Item {
     id: root
@@ -21,26 +16,58 @@ Item {
     implicitWidth: 120
     implicitHeight: 32
 
+    readonly property bool _animate: root.running && !Theme.reducedMotion
+
+    // Normal Mode — three dots.
     Row {
         anchors.centerIn: parent
         spacing: Theme.space.sm
-        visible: !Theme.reducedMotion
+        visible: !Theme.reducedMotion && !Theme.advanced
 
         Repeater {
             model: 3
             Rectangle {
-                width: 8; height: 8
-                radius: 4
+                width: 7; height: 7
+                radius: 3.5
                 color: Theme.primary
                 opacity: 0.3
 
                 SequentialAnimation on opacity {
-                    running: root.running && !Theme.reducedMotion
+                    running: root._animate && !Theme.advanced
                     loops: Animation.Infinite
                     PauseAnimation { duration: index * 140 }
-                    NumberAnimation { to: 1.0; duration: 380; easing.type: Easing.InOutQuad }
-                    NumberAnimation { to: 0.3; duration: 380; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 1.0; duration: 360; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 0.3; duration: 360; easing.type: Easing.InOutQuad }
                     PauseAnimation { duration: (2 - index) * 140 }
+                }
+            }
+        }
+    }
+
+    // Advanced Mode — a scan bar.
+    Rectangle {
+        anchors.centerIn: parent
+        width: Math.min(root.width, 96)
+        height: 3
+        radius: 1.5
+        color: Theme.surfaceHover
+        visible: !Theme.reducedMotion && Theme.advanced
+        clip: true
+
+        Rectangle {
+            id: sweep
+            width: parent.width * 0.4
+            height: parent.height
+            radius: parent.radius
+            color: Theme.primary
+            x: -width
+
+            SequentialAnimation on x {
+                running: root._animate && Theme.advanced
+                loops: Animation.Infinite
+                NumberAnimation {
+                    from: -sweep.width; to: sweep.parent.width
+                    duration: 1100; easing.type: Easing.InOutQuad
                 }
             }
         }

@@ -3,11 +3,12 @@ import QtQuick.Controls.Basic
 import Stc.Theme
 
 /*
- * Input field, per the design system: minimum 40px height, a subtle inset
- * shadow for the "hollow field" effect, and a 2px indigo border on focus.
+ * Input field: 40px min height, a quietly recessed surface, and a 2px accent
+ * border on focus. In Advanced Mode the focused border also carries a faint
+ * accent halo so an active field reads at a glance on a dark canvas.
  *
- * The inset shadow is rendered as a 1px top highlight line rather than a real
- * inner shadow — visually equivalent at this subtlety, and free.
+ * The recess is a 1px top inner-shade rather than a real inset shadow —
+ * visually equivalent at this subtlety, and free.
  */
 TextField {
     id: root
@@ -28,24 +29,42 @@ TextField {
     selectionColor: Theme.primary
     selectedTextColor: Theme.textOnPrimary
     verticalAlignment: TextInput.AlignVCenter
+    persistentSelection: true
 
     background: Rectangle {
         radius: Theme.radius.base
-        color: Theme.surfaceCard
+        color: root.enabled ? Theme.surfaceInput : Theme.disabledFill
         border.width: root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? Theme.primary : Theme.border
+        border.color: root.activeFocus ? Theme.primary
+                    : root.hovered ? Theme.borderStrong
+                    : Theme.border
         antialiasing: true
 
         Behavior on border.color {
             ColorAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
         }
 
-        // "Hollow field" inset hint.
+        // Advanced-Mode focus halo.
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -3
+            radius: parent.radius + 3
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.primary
+            opacity: root.activeFocus && Theme.glowEnabled ? 0.35 : 0
+            visible: opacity > 0
+            Behavior on opacity {
+                NumberAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
+            }
+        }
+
+        // "Recessed field" inner top shade.
         Rectangle {
             anchors { left: parent.left; right: parent.right; top: parent.top }
             anchors.margins: 1
             height: 1
-            color: Qt.rgba(0, 0, 0, 0.02)
+            color: Qt.rgba(0, 0, 0, Theme.advanced ? 0.25 : 0.03)
             visible: !root.activeFocus
         }
     }
@@ -53,17 +72,14 @@ TextField {
     Icon {
         name: root.iconName
         visible: root.iconName !== ""
-        size: 20
+        size: 18
         color: root.activeFocus ? Theme.primary : Theme.textSubtle
         anchors.left: parent.left
         anchors.leftMargin: Theme.space.md
         anchors.verticalCenter: parent.verticalCenter
-        Behavior on color {
-            ColorAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
-        }
     }
 
-    // The design shows a ⌘K-style key hint on the right of the search field.
+    // A key-hint chip on the right of the search field (⌘K-style).
     Rectangle {
         visible: root.trailingText !== "" && root.text === ""
         anchors.right: parent.right

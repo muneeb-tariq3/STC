@@ -3,16 +3,14 @@ import QtQuick.Layouts
 import Stc.Theme
 
 /*
- * The 56px top bar from the design: navigation toggle, search on the left,
- * icon actions on the right, a hairline bottom border, and a level-1 surface.
+ * The top bar: navigation toggle, a context label, the search affordance, and
+ * the icon actions. A hairline sits along the bottom — a faint accent seam in
+ * Advanced Mode — and the bar itself is the `surface` plane, one step below
+ * the cards on the page.
  *
- * `menuVisible` exposes the navigation toggle. The shell turns it on whenever
- * the sidebar is compact or hidden, so the drawer is reachable at every width
- * below the full rail.
- *
- * The search field is a shortcut to the command palette, and the palette is
- * one Ctrl+K away, so on narrow windows the field yields its width rather than
- * crushing the action icons beside it.
+ * `menuVisible` exposes the navigation toggle; the shell turns it on whenever
+ * the sidebar is compact or hidden. The search field yields its width before
+ * the action icons on narrow windows (the palette is one Ctrl+K away).
  */
 Rectangle {
     id: root
@@ -28,14 +26,24 @@ Rectangle {
     signal notificationsTriggered()
     signal settingsTriggered()
     signal voiceTriggered()
+    signal modeToggleTriggered()
 
     implicitHeight: Theme.layout.headerHeight
     color: Theme.surface
 
+    // Bottom seam.
     Rectangle {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 1
-        color: Theme.borderSubtle
+        gradient: Theme.advanced ? seamGradient : null
+        color: Theme.advanced ? "transparent" : Theme.borderSubtle
+    }
+    Gradient {
+        id: seamGradient
+        orientation: Gradient.Horizontal
+        GradientStop { position: 0.0; color: "transparent" }
+        GradientStop { position: 0.5; color: Theme.panelEdge }
+        GradientStop { position: 1.0; color: "transparent" }
     }
 
     RowLayout {
@@ -53,19 +61,59 @@ Rectangle {
             Accessible.name: "Toggle navigation"
         }
 
+        StcText {
+            visible: root.title !== "" && root.width >= Theme.layout.breakpointNarrow
+            Layout.leftMargin: root.menuVisible ? Theme.space.xs : Theme.space.md
+            text: root.title
+            variant: "body-md"
+            font.weight: Font.DemiBold
+            elide: Text.ElideRight
+            Layout.maximumWidth: 260
+        }
+
+        Item {
+            Layout.leftMargin: Theme.space.md
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 22
+            visible: root.title !== "" && root.width >= Theme.layout.breakpointSm
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 1; height: 22
+                color: Theme.divider
+            }
+        }
+
         SearchBar {
-            Layout.maximumWidth: 420
+            Layout.maximumWidth: 400
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
-            Layout.leftMargin: root.menuVisible ? Theme.space.xs : Theme.space.md
+            Layout.leftMargin: Theme.space.sm
             visible: root.width >= Theme.layout.breakpointSm
             onActivated: root.searchActivated()
         }
 
         Item { Layout.fillWidth: true }
 
-        // Voice toggle. Hidden entirely rather than disabled when the speech
-        // model isn't installed — a permanently dead control is noise.
+        // Mode switch — Normal <-> Advanced. The most discoverable place for it
+        // in a desktop app; Settings still has the three-way Normal/Advanced/Auto.
+        IconButton {
+            iconName: Theme.advanced ? "light_mode" : "dark_mode"
+            iconColor: Theme.advanced ? Theme.warning : Theme.textMuted
+            tooltip: Theme.advanced ? "Switch to Normal Mode" : "Switch to Advanced Mode"
+            onClicked: root.modeToggleTriggered()
+            Accessible.name: "Toggle Normal and Advanced mode"
+        }
+
+        Rectangle {
+            Layout.leftMargin: Theme.space.xs
+            Layout.rightMargin: Theme.space.xs
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 20
+            color: Theme.divider
+        }
+
+        // Voice toggle — hidden (not disabled) when speech isn't installed.
         IconButton {
             visible: root.voiceAvailable
             iconName: root.voiceActive ? "mic" : "mic_off"
@@ -73,12 +121,23 @@ Rectangle {
             tooltip: root.voiceActive ? "Stop listening" : "Start listening"
             onClicked: root.voiceTriggered()
 
-            // A slow pulse while listening; suppressed under reduced motion.
-            SequentialAnimation on opacity {
-                running: root.voiceActive && !Theme.reducedMotion
-                loops: Animation.Infinite
-                NumberAnimation { to: 0.55; duration: 900; easing.type: Easing.InOutQuad }
-                NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutQuad }
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width - 6
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.primary
+                visible: root.voiceActive
+                opacity: 0
+
+                SequentialAnimation on opacity {
+                    running: root.voiceActive && !Theme.reducedMotion
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.6; duration: 900; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 0.0; duration: 900; easing.type: Easing.InOutQuad }
+                }
             }
         }
 
@@ -95,10 +154,12 @@ Rectangle {
 
             Rectangle {
                 visible: root.notificationCount > 0
-                anchors { right: parent.right; top: parent.top; rightMargin: 4; topMargin: 4 }
-                width: 8; height: 8
-                radius: 4
+                anchors { right: parent.right; top: parent.top; rightMargin: 5; topMargin: 5 }
+                width: 9; height: 9
+                radius: 4.5
                 color: Theme.danger
+                border.width: 2
+                border.color: Theme.surface
             }
         }
 

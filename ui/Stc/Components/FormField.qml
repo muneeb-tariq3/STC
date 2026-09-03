@@ -57,10 +57,11 @@ ColumnLayout {
         // as visible as the cursor position.
         background: Rectangle {
             radius: Theme.radius.base
-            color: Theme.surfaceCard
+            color: Theme.surfaceInput
             border.width: field.activeFocus || root.error !== "" ? 2 : 1
             border.color: root.error !== "" ? Theme.danger
                         : field.activeFocus ? Theme.primary
+                        : field.hovered ? Theme.borderStrong
                         : Theme.border
             antialiasing: true
 

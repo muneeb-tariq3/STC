@@ -60,7 +60,8 @@ Surface {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
                     text: root.result && root.result.title ? root.result.title : "Untitled page"
-                    variant: "headline-md"
+                    variant: "body-lg"
+                    font.weight: Font.DemiBold
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight

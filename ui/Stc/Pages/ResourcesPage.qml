@@ -116,18 +116,9 @@ PageScaffold {
             interactive: false
             spacing: 2
 
-            add: Transition {
-                NumberAnimation {
-                    properties: "opacity"; from: 0; to: 1
-                    duration: Theme.durationNormal; easing.type: Theme.easing
-                }
-            }
-            remove: Transition {
-                NumberAnimation {
-                    properties: "opacity"; to: 0
-                    duration: Theme.durationFast; easing.type: Theme.easing
-                }
-            }
+            // BUG-5: `Data.resourcesChanged` rebuilds this model array, which
+            // QML treats as a full reset — the `add` transition replayed for
+            // every row on any change. `displaced` alone stays.
             displaced: Transition {
                 NumberAnimation {
                     properties: "x,y"

@@ -91,6 +91,19 @@ ApplicationWindow {
         }
     }
 
+    // A faint vertical wash over the canvas — imperceptible in Normal Mode,
+    // a subtle depth cue in Advanced Mode. One static rectangle, no animation.
+    Rectangle {
+        anchors.fill: parent
+        z: 0
+        visible: Theme.advanced
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.lighter(Theme.background, 1.35) }
+            GradientStop { position: 0.55; color: Theme.background }
+            GradientStop { position: 1.0; color: Qt.darker(Theme.background, 1.15) }
+        }
+    }
+
     // ---------------------------------------------------------------------
     // Shell
     // ---------------------------------------------------------------------
@@ -130,12 +143,16 @@ ApplicationWindow {
     }
 
     // Scrim behind the drawer: tapping it dismisses, like any other overlay.
+    // opacity drives visible so the fade-out is actually seen (it flips before
+    // the animation otherwise — the bug the toast/palette avoid this same way).
     Rectangle {
-        visible: _sidebarMode === "narrow" && drawerOpen
+        id: drawerScrim
+        readonly property bool shown: _sidebarMode === "narrow" && drawerOpen
         anchors.fill: parent
         z: 35
         color: Theme.overlayScrim
-        opacity: visible ? 1 : 0
+        visible: opacity > 0
+        opacity: shown ? 1 : 0
 
         Behavior on opacity {
             NumberAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
@@ -143,25 +160,26 @@ ApplicationWindow {
 
         MouseArea {
             anchors.fill: parent
+            enabled: drawerScrim.shown
             onClicked: window.drawerOpen = false
         }
     }
 
     ColumnLayout {
         id: contentColumn
+        // Tracks the sidebar width directly — the sidebar already animates its
+        // own width, so a second Behavior here would chase a moving target and
+        // rubber-band. One timeline, two edges that stay together.
         x: sidebar.width
         width: parent.width - sidebar.width
         height: parent.height
         z: 10
         spacing: 0
 
-        Behavior on x {
-            NumberAnimation { duration: Theme.durationSlow; easing.type: Theme.easing }
-        }
-
         Header {
             id: header
             Layout.fillWidth: true
+            title: Nav.labelFor(Nav.currentPage)
             notificationCount: Notifications.unreadCount
             // Installed *and* switched on: offering a microphone that
             // refuses on click is worse than not offering one.
@@ -177,6 +195,7 @@ ApplicationWindow {
             onNotificationsTriggered: Nav.navigate("notifications")
             onSettingsTriggered: Nav.navigate("settings")
             onVoiceTriggered: App.toggleVoice()
+            onModeToggleTriggered: ThemeCtl.toggleTheme()
         }
 
             // Pages are loaded on demand and released when left, so a session
@@ -248,13 +267,22 @@ ApplicationWindow {
                                  + "restart it.";
                 }
 
-                // A brief fade on page change; the design's motion language is
-                // restrained, so there is no slide or scale.
+                // A brief fade + 6px rise on page change — enough to register
+                // the switch without a slide that would fight the content.
                 opacity: status === Loader.Ready ? 1 : 0
                 Behavior on opacity {
                     NumberAnimation {
                         duration: Theme.durationNormal
                         easing.type: Theme.easing
+                    }
+                }
+                transform: Translate {
+                    y: pageLoader.status === Loader.Ready ? 0 : 6
+                    Behavior on y {
+                        NumberAnimation {
+                            duration: Theme.durationNormal
+                            easing.type: Theme.easing
+                        }
                     }
                 }
 

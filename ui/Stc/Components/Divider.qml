@@ -8,7 +8,7 @@ Rectangle {
 
     implicitWidth: vertical ? 1 : parent ? parent.width : 0
     implicitHeight: vertical ? (parent ? parent.height : 0) : 1
-    color: Theme.borderSubtle
+    color: Theme.divider
 
     // implicitWidth above is derived from `parent.width`, which Qt Quick
     // Layouts computes once (for `Layout.minimumWidth`, which defaults to

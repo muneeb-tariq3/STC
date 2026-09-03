@@ -1,12 +1,16 @@
 import QtQuick
+import QtQuick.Effects
 import Stc.Theme
 
 /*
  * One sidebar row.
  *
- * From the design: 8px radius, icon + label with 16px gap, active state uses
- * the primary-container fill with on-primary-container text, hover uses
- * surface-container-high. Transitions are 150ms.
+ * From the design: rounded, icon + label with a 16px gap, active state uses the
+ * accent fill with on-accent text, hover uses the raised surface. 150ms.
+ *
+ * The active row also carries a short accent bar on its leading edge — a solid
+ * indent marker in Normal Mode, a lit rail (with a soft glow) in Advanced Mode.
+ * The bar is what lets the eye find "where am I" in one glance down the rail.
  */
 Item {
     id: root
@@ -19,7 +23,7 @@ Item {
 
     signal triggered()
 
-    implicitHeight: 40
+    implicitHeight: 42
     implicitWidth: 200
 
     Rectangle {
@@ -34,6 +38,35 @@ Item {
         Behavior on color {
             ColorAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
         }
+
+        border.width: root.active && Theme.advanced ? 1 : 0
+        border.color: Qt.rgba(Theme.navActiveBar.r, Theme.navActiveBar.g,
+                              Theme.navActiveBar.b, 0.28)
+    }
+
+    // Leading accent bar for the active row.
+    Rectangle {
+        id: rail
+        anchors.verticalCenter: parent.verticalCenter
+        x: 0
+        width: 3
+        height: root.active ? 20 : 0
+        radius: 1.5
+        antialiasing: true
+        color: Theme.navActiveBar
+
+        Behavior on height {
+            NumberAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
+        }
+
+        layer.enabled: Theme.glowEnabled && root.active
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: Theme.navActiveBar
+            shadowBlur: 1.0
+            shadowVerticalOffset: 0
+            shadowHorizontalOffset: 0
+        }
     }
 
     Icon {
@@ -41,9 +74,10 @@ Item {
         name: root.iconName
         filled: root.active
         size: 20
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.space.md
         anchors.verticalCenter: parent.verticalCenter
+        anchors.horizontalCenter: root.collapsed ? parent.horizontalCenter : undefined
+        anchors.left: root.collapsed ? undefined : parent.left
+        anchors.leftMargin: root.collapsed ? 0 : Theme.space.md
         color: root.active ? Theme.navActiveText
              : mouse.containsMouse ? Theme.text
              : Theme.textMuted
@@ -59,8 +93,7 @@ Item {
         opacity: root.collapsed ? 0 : 1
 
         text: root.label
-        variant: "label-md"
-        font.pixelSize: Theme.type.bodySm.size
+        variant: "body-sm"
         font.weight: root.active ? Font.DemiBold : Font.Medium
         color: root.active ? Theme.navActiveText
              : mouse.containsMouse ? Theme.text
@@ -80,14 +113,15 @@ Item {
         width: Math.max(20, count.implicitWidth + Theme.space.sm)
         height: 20
         radius: height / 2
-        color: root.active ? Qt.rgba(1, 1, 1, 0.24) : Theme.primary
+        color: root.active ? Qt.rgba(1, 1, 1, 0.22) : Theme.primary
 
         StcText {
             id: count
             anchors.centerIn: parent
             text: root.badgeCount > 99 ? "99+" : root.badgeCount
             variant: "label-md"
-            color: Theme.textOnPrimary
+            font.weight: Font.DemiBold
+            color: root.active ? Theme.navActiveText : Theme.textOnPrimary
         }
     }
 
@@ -99,8 +133,6 @@ Item {
         onClicked: root.triggered()
     }
 
-    // Accessibility: the sidebar is the primary navigation, so each row must
-    // be reachable and announced.
     Accessible.role: Accessible.PageTab
     Accessible.name: root.label
     Accessible.selected: root.active

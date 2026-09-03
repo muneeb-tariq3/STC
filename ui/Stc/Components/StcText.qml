@@ -8,6 +8,10 @@ import Stc.Theme
  *
  * Naming the variant rather than setting sizes at the call site is what keeps
  * the scale intact: there is no way to end up with a 23px heading.
+ *
+ * `mono: true` switches to the monospace family for numeric / technical text —
+ * ledger figures, token counts, timers. In Advanced Mode this reinforces the
+ * data-forward character; in Normal Mode it just gives figures a steady width.
  */
 Text {
     id: root
@@ -16,6 +20,7 @@ Text {
     property string variant: "body-md"
     property bool muted: false
     property bool subtle: false
+    property bool mono: false
 
     readonly property var _spec: {
         switch (variant) {
@@ -29,10 +34,7 @@ Text {
         }
     }
 
-    // Theme resolves this once against the fonts actually installed, so a
-    // missing Inter falls back to the platform UI font rather than to
-    // whatever Qt's default happens to be.
-    font.family: Theme.fontFamily
+    font.family: mono ? Theme.monoFamily : Theme.fontFamily
     font.pixelSize: _spec.size
     font.weight: _spec.weight
     // Qt expresses letter spacing in pixels; the design expresses it in em.
@@ -41,6 +43,9 @@ Text {
     lineHeightMode: Text.FixedHeight
 
     color: subtle ? Theme.textSubtle : (muted ? Theme.textMuted : Theme.text)
+    Behavior on color {
+        ColorAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+    }
     renderType: Text.NativeRendering
     textFormat: Text.PlainText
     elide: Text.ElideRight

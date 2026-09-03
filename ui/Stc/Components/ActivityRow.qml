@@ -46,14 +46,17 @@ RowLayout {
 
     Rectangle {
         Layout.alignment: Qt.AlignTop
-        width: 32; height: 32; radius: 16
+        width: 32; height: 32
+        radius: Theme.radius.base
         antialiasing: true
-        color: Theme.surfaceHover
+        color: Qt.rgba(root._tint.r, root._tint.g, root._tint.b, Theme.advanced ? 0.16 : 0.10)
+        border.width: 1
+        border.color: Qt.rgba(root._tint.r, root._tint.g, root._tint.b, 0.22)
 
         Icon {
             anchors.centerIn: parent
             name: root._icon
-            size: 17
+            size: 16
             color: root._tint
         }
     }
@@ -94,6 +97,7 @@ RowLayout {
         text: root.showDate ? (root.entry.occurredAt || "")
                             : (root.entry.occurredAt || "").substring(11, 16)
         variant: "label-md"
+        mono: true
         subtle: true
     }
 }

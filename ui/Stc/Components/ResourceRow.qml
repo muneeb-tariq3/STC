@@ -68,11 +68,13 @@ Rectangle {
             width: 36; height: 36; radius: Theme.radius.base
             antialiasing: true
             color: Theme.primarySoft
+            border.width: 1
+            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.2)
 
             Icon {
                 anchors.centerIn: parent
                 name: root._icon
-                size: 20
+                size: 19
                 color: Theme.primary
             }
         }

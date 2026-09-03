@@ -83,12 +83,9 @@ PageScaffold {
             interactive: false
             spacing: 2
 
-            remove: Transition {
-                NumberAnimation {
-                    properties: "opacity"; to: 0
-                    duration: Theme.durationFast; easing.type: Theme.easing
-                }
-            }
+            // BUG-5: the model is a fresh array on every notifications change,
+            // so per-item `remove` never actually ran. `displaced` alone is
+            // safe and still smooths a genuine reorder.
             displaced: Transition {
                 NumberAnimation {
                     properties: "x,y"

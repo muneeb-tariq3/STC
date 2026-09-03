@@ -31,12 +31,15 @@ ColumnLayout {
             root.minimumLines * Theme.type.bodySm.lineHeight + Theme.space.md * 2,
             area.implicitHeight + Theme.space.md * 2)
         radius: Theme.radius.base
-        color: Theme.surfaceCard
+        color: Theme.surfaceInput
         border.width: area.activeFocus || root.error !== "" ? 2 : 1
         border.color: root.error !== "" ? Theme.danger
                     : area.activeFocus ? Theme.primary
+                    : areaHover.hovered ? Theme.borderStrong
                     : Theme.border
         antialiasing: true
+
+        HoverHandler { id: areaHover }
 
         Behavior on border.color {
             ColorAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }

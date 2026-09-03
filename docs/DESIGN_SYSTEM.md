@@ -7,11 +7,42 @@ The token and component contract for STC's QML layer.
 * **Derived** values are marked. The design was silent; the rule used to fill
   the gap is stated each time.
 
-Files: `ui/Stc/Theme/Tokens.qml` (raw supplied values) →
-`ui/Stc/Theme/Theme.qml` (roles resolved per scheme) → components.
+Files: `ui/Stc/Theme/Tokens.qml` (raw palettes + shared scales) →
+`ui/Stc/Theme/Theme.qml` (roles resolved per mode) → components.
 
 **Components read `Theme`, never `Tokens`.** That indirection is the only
-reason a dark scheme is possible without touching a single component.
+reason two modes are possible without touching a single component.
+
+---
+
+## 0. Two modes
+
+STC ships **two visually distinct themes on one component tree**, selected
+through the existing `ui.theme` preference (no new setting):
+
+| `ui.theme` | Mode | `Theme.mode` / `Theme.advanced` | Character |
+|---|---|---|---|
+| `light` | **Normal Mode** | `"normal"` / `false` | Refined light productivity workspace. Calm near-white canvas, graphite text, one restrained indigo accent, hairline separation, low visual noise. |
+| `dark` | **Advanced Mode** | `"advanced"` / `true` | Technical command centre. Deep blue-black planes, cool off-white text, an electric-blue accent with *restrained* glow (sidebar rail, focus, live pulses only), brighter status colours, panel edge highlights and a faint canvas wash. |
+| `system` | Auto | follows OS | — |
+
+`Tokens.qml` holds **two complete palettes of identical shape** — `Tokens.normal`
+and `Tokens.advanced`. `Theme.qml` points `_p` at one of them and exposes flat
+role names. `Theme.isDark` (bound from `ThemeCtl` in `Main.qml`) is still the
+switch; `Theme.mode` / `Theme.advanced` are what a component reads when a
+*treatment* — not a colour — genuinely differs (a glow, the panel edge, the
+scan-bar loader). Colour always comes from a role.
+
+New semantic roles beyond the original set: `info` / `infoText` / `infoFill`,
+`selectedFill`, `focusRing`, `disabledFill` / `disabledText`, `divider`,
+`borderStrong`, `surfaceInput`, `surfaceElevated`, `navActiveBar`, plus the
+mode-character roles `glow` / `gridLine` / `panelEdge` and the helper
+`Theme.glowEnabled` (`advanced && !reducedMotion`). `Theme.monoFamily` resolves
+a monospace family for numeric / technical text.
+
+The tables in §2 and §9 below describe the *Normal Mode* palette (the closest
+descendant of the supplied design). Advanced Mode is the designed second
+identity; its values live in `Tokens.advanced`.
 
 ---
 
@@ -221,23 +252,29 @@ a `Tooltip` (Qt Quick Controls provides it).
 
 Everything here was **not specified by the supplied design**.
 
-### Dark theme — entirely derived
-The design is light-only. Values chosen to preserve the *relationships* the
-design establishes (tonal steps between layers, muted-vs-primary text contrast)
-rather than to invert the palette:
+### Advanced Mode — the designed second identity (`Tokens.advanced`)
+The design file is light-only. Advanced Mode is **designed, not merely
+derived**: it keeps every relationship the supplied design establishes (tonal
+steps between layers, muted-vs-primary text contrast, "status never colour
+alone") and adds a deliberate command-centre character. Representative values:
 
-| Role | Dark | Rule used |
+| Role | Advanced | Note |
 |---|---|---|
-| `background` | `#15171a` | Deepest layer, never pure black — mirrors the design's avoidance of `#000` |
-| `surface` | `#1a1d21` | One step up |
-| `surfaceLow` (sidebar) | `#1f2226` | Sidebar remains a *lighter* plane than the canvas, as in light |
-| `surfaceCard` | `#24282d` | Layer 2 sits highest |
-| `surfaceHover` | `#2b3037` | One further step |
-| `text` | `#e7eaee` | Off-white, not `#fff` |
-| `textMuted` | `#a2a8b4` | Same contrast ratio to `text` as light |
-| `border` | `#31363d` | Visible but quiet |
-| `primary` | `#6f66ff` | `#3525cd` lightened for AA on dark |
-| `navActiveFill` | `#3b34b8` | Active nav stays clearly indigo |
+| `background` | `#0a0d13` | Deepest layer, blue-black, never pure `#000`; `Main.qml` lays a faint vertical wash over it |
+| `surface` | `#0e121a` | The header plane |
+| `surfaceLow` (sidebar) | `#0c0f16` | Sidebar stays a distinct plane |
+| `surfaceCard` | `#141a24` | Panels; carry a 1px `panelEdge` accent along the top |
+| `surfaceElevated` | `#1a2130` | Modals / popovers, one step up |
+| `text` | `#e6ebf3` | Cool off-white |
+| `textMuted` | `#97a4ba` | Same contrast ratio to `text` as Normal Mode |
+| `border` | `#252f41` | Visible but quiet |
+| `primary` (accent) | `#5b8cff` | Electric blue; `textOnPrimary` is **dark** (`#08111f`) — bright-fill buttons take dark text for AA |
+| `navActiveFill` | `#5b8cff` @ 13% | Translucent; the active row also gets a lit `navActiveBar` rail + glow |
+| `glow` | `#5b8cff` @ 38% | The only glow colour; used by the nav rail, the brand mark, focus halos, live pulses — never buttons or cards |
+
+### Dark scheme — Normal Mode has none
+The light/dark switch now selects between the two *modes* above rather than a
+light/dark rendering of one palette. There is no separate "dark Normal Mode".
 
 ### Other derived values
 | Item | Choice | Rule |

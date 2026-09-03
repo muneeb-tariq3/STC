@@ -53,6 +53,10 @@ Rectangle {
             width: 34; height: 34; radius: Theme.radius.base
             antialiasing: true
             color: root.running ? Theme.successFill : Theme.primarySoft
+            border.width: 1
+            border.color: root.running
+                          ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.28)
+                          : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.2)
 
             Icon {
                 anchors.centerIn: parent

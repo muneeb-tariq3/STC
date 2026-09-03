@@ -1,29 +1,20 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Effects
 import Stc.Theme
 
 /*
- * The left sidebar from the design, in three presentations driven by one
- * `mode` property (wide | compact | narrow) — a single instance serves every
- * window width, so sidebar state is consistent across pages by construction:
+ * The left navigation rail, in three presentations driven by one `mode`
+ * property (wide | compact | narrow):
  *
- *   wide    icon + label, full 280px rail
- *   compact icon-only 72px rail (medium windows)
- *   narrow  width 0 in the shell; when `drawerOpen` is set the same rail
- *           slides out as an overlay drawer over the content
+ *   wide     wordmark + labelled items, full rail
+ *   compact  icon-only rail (medium windows)
+ *   narrow   width 0 in the shell; slides out as an overlay drawer when
+ *            `drawerOpen` is set
  *
- * Structure, top to bottom:
- *   brand block ("Titan Ops" / "Enterprise Tier") — plus a close button
- *   when shown as a narrow drawer
- *   primary navigation
- *   spacer
- *   primary action button ("New Task")
- *   divider
- *   secondary links (Settings)
- *   user profile row
- *
- * Layer 1 in the elevation model: surface-container fill, no shadow.
+ * Layer 1 of the elevation model: the raised sidebar plane, no shadow, a
+ * single hairline edge (a faint accent gradient in Advanced Mode).
  */
 Rectangle {
     id: root
@@ -32,7 +23,6 @@ Rectangle {
     property string currentPage: ""
     /* wide | compact | narrow */
     property string mode: "wide"
-    /* Only meaningful in narrow mode: slides the rail out over the content. */
     property bool drawerOpen: false
     property string userName: ""
     property string userInitials: "—"
@@ -51,67 +41,120 @@ Rectangle {
                  : Theme.layout.sidebarWidth
     color: Theme.surfaceLow
 
-    Behavior on implicitWidth {
-        NumberAnimation { duration: Theme.durationSlow; easing.type: Theme.easing }
-    }
+    // Width is driven and animated by the shell (Main.qml sets `width`
+    // explicitly with its own Behavior); no second timeline here.
 
-    // The design shows no border on the sidebar, only the tonal step. A single
-    // hairline keeps the edge readable on bright displays.
+    // Right edge — a hairline in Normal Mode, a faint top-lit accent seam in
+    // Advanced Mode.
     Rectangle {
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
         width: 1
-        color: Theme.borderSubtle
+        gradient: Theme.advanced ? edgeGradient : null
+        color: Theme.advanced ? "transparent" : Theme.borderSubtle
+    }
+    Gradient {
+        id: edgeGradient
+        GradientStop { position: 0.0; color: Theme.panelEdge }
+        GradientStop { position: 0.35; color: Theme.borderSubtle }
+        GradientStop { position: 1.0; color: "transparent" }
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Theme.space.md
-        spacing: Theme.space.sm
+        anchors.leftMargin: root._compact ? Theme.space.sm : Theme.space.md
+        anchors.rightMargin: root._compact ? Theme.space.sm : Theme.space.md
+        anchors.topMargin: Theme.space.md
+        anchors.bottomMargin: Theme.space.md
+        spacing: Theme.space.xs
 
-        // --- brand -------------------------------------------------------
-        RowLayout {
+        // --- brand -----------------------------------------------------------
+        Item {
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.space.md
-            Layout.topMargin: Theme.space.md
-            Layout.bottomMargin: Theme.space.xl
-            spacing: Theme.space.sm
-            visible: root._showLabels || root._drawer
+            Layout.leftMargin: root._showLabels ? Theme.space.sm : 0
+            Layout.topMargin: Theme.space.xs
+            Layout.bottomMargin: Theme.space.lg
+            implicitHeight: 36
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: Theme.space.xs
+            RowLayout {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.space.sm
 
-                StcText {
-                    text: "Titan Ops"
-                    variant: "headline-md"
+                Rectangle {
+                    id: mark
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.leftMargin: root._showLabels ? 0
+                                        : (parent.width - 30) / 2
+                    width: 30
+                    height: 30
+                    radius: Theme.radius.base
                     color: Theme.primary
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                StcText {
-                    text: "Enterprise Tier"
-                    variant: "body-sm"
-                    muted: true
-                    elide: Text.ElideRight
-                }
-            }
+                    antialiasing: true
 
-            // Drawer close — the narrow rail must be dismissible without
-            // learning a keyboard shortcut.
-            IconButton {
-                visible: root._drawer
-                iconName: "close"
-                iconSize: 20
-                tooltip: "Close navigation"
-                onClicked: root.closeRequested()
-                Accessible.name: "Close navigation"
+                    StcText {
+                        anchors.centerIn: parent
+                        text: "T"
+                        variant: "headline-md"
+                        font.weight: Font.DemiBold
+                        color: Theme.textOnPrimary
+                    }
+
+                    layer.enabled: Theme.glowEnabled
+                    layer.effect: MultiEffect {
+                        shadowEnabled: true
+                        shadowColor: Theme.primary
+                        shadowBlur: 0.8
+                        shadowVerticalOffset: 0
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root._showLabels
+                    spacing: 0
+
+                    StcText {
+                        text: "Titan Ops"
+                        variant: "body-md"
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    StcText {
+                        text: "Enterprise Tier"
+                        variant: "label-md"
+                        subtle: true
+                        elide: Text.ElideRight
+                    }
+                }
+
+                IconButton {
+                    visible: root._drawer
+                    iconName: "close"
+                    iconSize: 20
+                    tooltip: "Close navigation"
+                    onClicked: root.closeRequested()
+                    Accessible.name: "Close navigation"
+                }
             }
         }
 
-        // --- primary navigation ------------------------------------------
+        StcText {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.space.sm
+            Layout.bottomMargin: Theme.space.xs
+            visible: root._showLabels
+            text: "Navigation"
+            variant: "label-md"
+            subtle: true
+            font.capitalization: Font.AllUppercase
+            font.letterSpacing: 0.8
+        }
+
+        // --- primary navigation --------------------------------------------
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: Theme.space.xs
+            spacing: 2
 
             Repeater {
                 model: root.pages
@@ -123,8 +166,6 @@ Rectangle {
                     collapsed: root._compact
                     onTriggered: {
                         root.pageSelected(modelData.id);
-                        // Navigating from a narrow drawer closes it; the shell
-                        // reopens it next time the menu is pressed.
                         if (root._drawer)
                             root.closeRequested();
                     }
@@ -132,19 +173,24 @@ Rectangle {
             }
         }
 
-        Item { Layout.fillHeight: true }   // spacer
+        Item { Layout.fillHeight: true }
 
-        // --- primary action ----------------------------------------------
+        // --- primary action -----------------------------------------------
         StcButton {
             Layout.fillWidth: true
+            Layout.topMargin: Theme.space.sm
             text: root._showLabels ? "New Task" : ""
             iconName: "add"
             variant: "primary"
             onClicked: root.primaryActionTriggered()
-            Accessible.name: root._showLabels ? "New Task" : "New Task"
+            Accessible.name: "New Task"
         }
 
-        Divider { Layout.fillWidth: true; Layout.topMargin: Theme.space.sm }
+        Divider {
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.space.sm
+            Layout.bottomMargin: Theme.space.xs
+        }
 
         // --- secondary links ---------------------------------------------
         NavigationItem {
@@ -160,56 +206,79 @@ Rectangle {
             }
         }
 
-        // --- profile ------------------------------------------------------
-        Item {
+        // --- profile ----------------------------------------------------
+        Rectangle {
             Layout.fillWidth: true
-            Layout.topMargin: Theme.space.sm
-            implicitHeight: 44
+            Layout.topMargin: Theme.space.xs
+            implicitHeight: 48
+            radius: Theme.radius.base
+            antialiasing: true
+            color: profileMouse.containsMouse ? Theme.surfaceHover : "transparent"
+            Behavior on color {
+                ColorAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
+            }
 
             Rectangle {
                 id: avatar
-                width: 32; height: 32
-                radius: 16
+                width: 30; height: 30
+                radius: Theme.radius.base
                 color: Theme.secondarySoft
+                border.width: 1
+                border.color: Theme.borderSubtle
+                antialiasing: true
                 anchors.left: parent.left
-                anchors.leftMargin: Theme.space.md
+                anchors.leftMargin: root._compact ? (parent.width - width) / 2 : Theme.space.sm
                 anchors.verticalCenter: parent.verticalCenter
 
                 StcText {
                     anchors.centerIn: parent
                     text: root.userInitials
                     variant: "label-md"
-                    color: Theme.secondary
                     font.weight: Font.DemiBold
+                    color: Theme.secondary
                 }
             }
 
-            StcText {
+            ColumnLayout {
                 anchors.left: avatar.right
-                anchors.leftMargin: Theme.space.md
+                anchors.leftMargin: Theme.space.sm
                 anchors.right: parent.right
+                anchors.rightMargin: Theme.space.sm
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root._showLabels
-                opacity: root._showLabels ? 1 : 0
-                text: root.userName !== "" ? root.userName : "Set your name"
-                variant: "body-sm"
-                muted: root.userName === ""
-                elide: Text.ElideRight
+                spacing: 0
 
-                Behavior on opacity {
-                    NumberAnimation { duration: Theme.durationNormal }
+                StcText {
+                    Layout.fillWidth: true
+                    text: root.userName !== "" ? root.userName : "Set your name"
+                    variant: "body-sm"
+                    font.weight: Font.Medium
+                    muted: root.userName === ""
+                    elide: Text.ElideRight
+                }
+                StcText {
+                    Layout.fillWidth: true
+                    text: "View settings"
+                    variant: "label-md"
+                    subtle: true
+                    elide: Text.ElideRight
                 }
             }
 
             MouseArea {
+                id: profileMouse
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.profileTriggered()
             }
+
+            Accessible.role: Accessible.Button
+            Accessible.name: (root.userName !== "" ? root.userName : "Profile") + ", open settings"
+            Accessible.onPressAction: root.profileTriggered()
         }
     }
 
-    // Keyboard: Escape closes a narrow drawer.
     Keys.onEscapePressed: {
         if (root._drawer)
             root.closeRequested();

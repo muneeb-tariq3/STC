@@ -61,10 +61,11 @@ ColumnLayout {
 
         background: Rectangle {
             radius: Theme.radius.base
-            color: Theme.surfaceCard
+            color: Theme.surfaceInput
             border.width: box.activeFocus || root.error !== "" ? 2 : 1
             border.color: root.error !== "" ? Theme.danger
                         : box.activeFocus ? Theme.primary
+                        : box.hovered ? Theme.borderStrong
                         : Theme.border
             antialiasing: true
             Behavior on border.color {

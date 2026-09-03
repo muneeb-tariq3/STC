@@ -3,8 +3,8 @@ import QtQuick.Controls.Basic
 import Stc.Theme
 
 /*
- * A circular icon-only button, as used in the design's header
- * (notifications, settings, account).
+ * A circular icon-only action — header controls, row actions, toolbar buttons.
+ * Hover paints a soft circular fill; press scales; focus shows the ring.
  */
 Button {
     id: root
@@ -20,7 +20,7 @@ Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
 
-    scale: pressed ? 0.92 : 1.0
+    scale: pressed && enabled ? 0.9 : 1.0
     Behavior on scale {
         NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
     }
@@ -28,7 +28,12 @@ Button {
     background: Rectangle {
         radius: width / 2
         antialiasing: true
-        color: root.hovered ? Theme.surfaceHover : "transparent"
+        color: !root.enabled ? "transparent"
+             : root.pressed ? Theme.surfaceHover
+             : root.hovered ? Theme.surfaceHover
+             : "transparent"
+        border.width: root.hovered && root.enabled ? 1 : 0
+        border.color: Theme.borderSubtle
         Behavior on color {
             ColorAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
         }
@@ -37,8 +42,11 @@ Button {
     contentItem: Icon {
         name: root.iconName
         size: root.iconSize
-        color: root.enabled ? root.iconColor : Theme.textSubtle
+        color: root.enabled ? root.iconColor : Theme.disabledText
         anchors.centerIn: parent
+        Behavior on color {
+            ColorAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+        }
     }
 
     // Visible keyboard focus, matching the button and input treatment.
@@ -48,11 +56,11 @@ Button {
         radius: width / 2
         color: "transparent"
         border.width: 2
-        border.color: Theme.primary
+        border.color: Theme.focusRing
         visible: root.visualFocus
     }
 
     ToolTip.visible: tooltip !== "" && hovered
     ToolTip.text: tooltip
-    ToolTip.delay: 600
+    ToolTip.delay: 500
 }

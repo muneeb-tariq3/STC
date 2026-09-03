@@ -3,16 +3,12 @@ import QtQuick.Layouts
 import Stc.Theme
 
 /*
- * A project card, following the Projects Hub design.
+ * A project card: a rounded icon tile and a status chip on the top row, the
+ * name and description, a progress row, and a due date in the footer.
  *
- * Anatomy from the supplied screen: a rounded icon tile and a status chip on
- * the top row, then the name and description, then a progress row with the
- * label on the left and the percentage right-aligned above a thin track, and a
- * due date in the footer.
- *
- * The card lifts 2px on hover. That is the one liberty taken beyond the
- * design's stated 150ms colour transition, and it is what makes a grid of
- * cards feel clickable rather than printed.
+ * The card lifts 2px and its border warms on hover — the one liberty beyond
+ * the design's 150ms colour transition, and what makes a grid of cards feel
+ * clickable rather than printed.
  */
 Surface {
     id: root
@@ -31,14 +27,13 @@ Surface {
     implicitHeight: layout.implicitHeight + Theme.space.lg * 2
     opacity: archived ? 0.72 : 1
 
-    // Hover lift.
     transform: Translate {
         y: hover.hovered ? -2 : 0
         Behavior on y {
             NumberAnimation { duration: Theme.durationNormal; easing.type: Theme.easing }
         }
     }
-    borderColor: hover.hovered ? Theme.border : Theme.borderSubtle
+    borderColor: hover.hovered ? Theme.primary : Theme.borderSubtle
     Behavior on borderColor {
         ColorAnimation { duration: Theme.durationNormal }
     }
@@ -46,7 +41,6 @@ Surface {
     HoverHandler { id: hover }
 
     TapHandler {
-        // Opening is the primary action, so the whole card is the target.
         onTapped: root.opened()
     }
 
@@ -56,15 +50,16 @@ Surface {
         anchors.margins: Theme.space.lg
         spacing: Theme.space.md
 
-        // --- top row -------------------------------------------------------
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.space.md
 
             Rectangle {
-                width: 40; height: 40
-                radius: Theme.radius.base
+                width: 42; height: 42
+                radius: Theme.radius.md
                 color: Theme.primarySoft
+                border.width: 1
+                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
                 antialiasing: true
 
                 Icon {
@@ -90,7 +85,6 @@ Surface {
                 }
             }
 
-            // Row actions, revealed on hover like the task list.
             RowLayout {
                 spacing: 0
                 opacity: hover.hovered ? 1 : 0
@@ -100,19 +94,19 @@ Surface {
 
                 IconButton {
                     iconName: "edit"
-                    iconSize: 18
+                    iconSize: 17
                     tooltip: "Edit"
                     onClicked: root.editRequested()
                 }
                 IconButton {
                     iconName: root.archived ? "unarchive" : "archive"
-                    iconSize: 18
+                    iconSize: 17
                     tooltip: root.archived ? "Restore" : "Archive"
                     onClicked: root.archiveRequested()
                 }
                 IconButton {
                     iconName: "delete"
-                    iconSize: 18
+                    iconSize: 17
                     tooltip: "Delete"
                     iconColor: hovered ? Theme.danger : Theme.textMuted
                     onClicked: root.deleteRequested()
@@ -120,16 +114,14 @@ Surface {
             }
         }
 
-        // --- name + description --------------------------------------------
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 2
+            spacing: 3
 
             StcText {
                 Layout.fillWidth: true
                 text: root.project.name || ""
-                variant: "headline-md"
-                font.pixelSize: 18
+                variant: "body-lg"
                 font.weight: Font.DemiBold
             }
             StcText {
@@ -139,22 +131,28 @@ Surface {
                 muted: true
                 maximumLineCount: 2
                 wrapMode: Text.WordWrap
-                visible: true
             }
         }
 
-        // --- progress -------------------------------------------------------
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.topMargin: Theme.space.xs
             spacing: Theme.space.xs
 
             RowLayout {
                 Layout.fillWidth: true
-                StcText { text: "Progress"; variant: "label-md"; muted: true }
+                StcText {
+                    text: "Progress"
+                    variant: "label-md"
+                    muted: true
+                    font.capitalization: Font.AllUppercase
+                    font.letterSpacing: 0.6
+                }
                 Item { Layout.fillWidth: true }
                 StcText {
                     text: (root.project.progress || 0) + "%"
                     variant: "label-md"
+                    mono: true
                     font.weight: Font.DemiBold
                 }
             }
@@ -169,14 +167,13 @@ Surface {
 
         Divider { Layout.fillWidth: true }
 
-        // --- footer ---------------------------------------------------------
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.space.xs
 
             Icon {
                 name: "event"
-                size: 14
+                size: 13
                 color: Theme.textSubtle
                 visible: !!root.project.dueOn
             }

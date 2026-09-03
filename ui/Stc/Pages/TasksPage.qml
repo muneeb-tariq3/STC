@@ -120,25 +120,12 @@ PageScaffold {
             interactive: false
             spacing: 2
 
-            // Entering rows fade and rise; removed rows fade out. `displaced`
-            // is what makes the gap close smoothly after a delete instead of
-            // the remaining rows jumping.
-            add: Transition {
-                NumberAnimation {
-                    properties: "opacity"; from: 0; to: 1
-                    duration: Theme.durationNormal; easing.type: Theme.easing
-                }
-                NumberAnimation {
-                    properties: "y"; from: 12
-                    duration: Theme.durationNormal; easing.type: Theme.easing
-                }
-            }
-            remove: Transition {
-                NumberAnimation {
-                    properties: "opacity"; to: 0
-                    duration: Theme.durationFast; easing.type: Theme.easing
-                }
-            }
+            // BUG-5: `Data.tasksChanged` hands this view a freshly-built array
+            // on every change, which QML treats as a full model reset — an
+            // `add` transition here replayed the entrance animation for the
+            // whole list every time one task was toggled. `displaced` alone is
+            // kept: it still smooths a genuine reorder and does nothing on a
+            // reset, so there is no glitch.
             displaced: Transition {
                 NumberAnimation {
                     properties: "x,y"

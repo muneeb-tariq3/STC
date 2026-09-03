@@ -6,14 +6,9 @@ import Stc.Theme
 /*
  * The Home / Command Center page.
  *
- * Follows the supplied dashboard design: a dated greeting above a display-size
- * headline, a full-width primary-objective banner, a row of metric tiles, then
- * a two-column split of the activity feed and quick actions.
- *
- * Data comes from `Data.summary`; nothing is computed here. This page is the
- * one real page in the foundation phase — the rest are placeholders — because
- * it exercises the whole stack: bridge properties, event-driven refresh, cards,
- * type scale, and the command pipeline via Quick Actions.
+ * A dated greeting, a primary-objective banner, a row of metric tiles, then a
+ * two-column split of the activity feed and quick actions. Everything comes
+ * from `Data.summary` / `Data.activity` — nothing is computed here.
  */
 PageScaffold {
     id: root
@@ -22,8 +17,14 @@ PageScaffold {
     readonly property var taskStats: summary && summary.tasks ? summary.tasks : ({})
     readonly property var projectStats: summary && summary.projects ? summary.projects : ({})
 
+    readonly property int _hour: new Date().getHours()
+    readonly property string _greeting: _hour < 12 ? "Good morning"
+                                      : _hour < 18 ? "Good afternoon"
+                                      : "Good evening"
+
     overline: Qt.formatDate(new Date(), "dddd, MMMM d")
-    title: "Precision Engineering for High-Performance Business."
+    title: App.userName !== "" ? _greeting + ", " + App.userName : "Command Center"
+    subtitle: "Everything that needs your attention, in one place."
 
     // --- primary objective banner -----------------------------------------
     Surface {
@@ -31,25 +32,46 @@ PageScaffold {
         elevation: 1
         implicitHeight: bannerLayout.implicitHeight + Theme.space.lg * 2
 
+        // Accent wash along the leading edge.
+        Rectangle {
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            anchors.margins: 1
+            width: 4
+            radius: 2
+            color: root.taskStats.overdue > 0 ? Theme.danger : Theme.primary
+        }
+
         RowLayout {
             id: bannerLayout
             anchors.fill: parent
             anchors.margins: Theme.space.lg
+            anchors.leftMargin: Theme.space.lg + 6
             spacing: Theme.space.lg
+
+            Rectangle {
+                Layout.alignment: Qt.AlignTop
+                width: 40; height: 40
+                radius: Theme.radius.md
+                color: root.taskStats.overdue > 0 ? Theme.dangerFill : Theme.primarySoft
+                Icon {
+                    anchors.centerIn: parent
+                    name: root.taskStats.overdue > 0 ? "priority_high" : "target"
+                    size: 20
+                    color: root.taskStats.overdue > 0 ? Theme.dangerText : Theme.primary
+                }
+            }
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: Theme.space.xs
+                spacing: 3
 
-                RowLayout {
-                    spacing: Theme.space.sm
-                    Icon { name: "target"; size: 18; color: Theme.primary }
-                    StcText {
-                        text: "PRIMARY OBJECTIVE"
-                        variant: "label-md"
-                        color: Theme.primary
-                        font.letterSpacing: 0.8
-                    }
+                StcText {
+                    text: "Primary Objective"
+                    variant: "label-md"
+                    color: Theme.primary
+                    font.weight: Font.DemiBold
+                    font.capitalization: Font.AllUppercase
+                    font.letterSpacing: 0.9
                 }
 
                 StcText {
@@ -58,7 +80,6 @@ PageScaffold {
                           ? root.taskStats.dueToday + " task" + (root.taskStats.dueToday === 1 ? "" : "s") + " due today"
                           : "Nothing due today"
                     variant: "headline-md"
-                    font.weight: Font.DemiBold
                 }
 
                 StcText {
@@ -74,7 +95,9 @@ PageScaffold {
             }
 
             StcButton {
+                Layout.alignment: Qt.AlignVCenter
                 text: "Review Tasks"
+                iconName: "arrow_forward"
                 variant: "primary"
                 onClicked: Nav.navigate("tasks")
             }
@@ -84,7 +107,7 @@ PageScaffold {
     // --- metric tiles ------------------------------------------------------
     GridLayout {
         Layout.fillWidth: true
-        columns: root.width > 1100 ? 4 : (root.width > 700 ? 2 : 1)
+        columns: root.width > 1100 ? 4 : (root.width > 640 ? 2 : 1)
         columnSpacing: Theme.space.md
         rowSpacing: Theme.space.md
 
@@ -93,8 +116,9 @@ PageScaffold {
             Layout.fillHeight: true
             label: "Open Tasks"
             value: (root.taskStats.open !== undefined ? root.taskStats.open : 0).toString()
-            iconName: "rocket_launch"
+            iconName: "checklist"
             iconColor: Theme.primary
+            accentColor: Theme.primary
             caption: "Across all projects"
         }
 
@@ -105,7 +129,8 @@ PageScaffold {
             value: (root.taskStats.overdue !== undefined ? root.taskStats.overdue : 0).toString()
             iconName: "error"
             iconColor: root.taskStats.overdue > 0 ? Theme.danger : Theme.textMuted
-            caption: root.taskStats.overdue > 0 ? "Requires immediate attention" : "All clear"
+            accentColor: root.taskStats.overdue > 0 ? Theme.danger : Theme.secondary
+            caption: root.taskStats.overdue > 0 ? "Requires attention" : "All clear"
         }
 
         StatCard {
@@ -115,6 +140,7 @@ PageScaffold {
             value: (root.projectStats.active !== undefined ? root.projectStats.active : 0).toString()
             iconName: "folder_special"
             iconColor: Theme.secondary
+            accentColor: Theme.secondary
             caption: (root.projectStats.total || 0) + " total"
         }
 
@@ -125,8 +151,9 @@ PageScaffold {
             value: root.taskStats.total > 0
                    ? Math.round((root.taskStats.done / root.taskStats.total) * 100) + "%"
                    : "—"
-            iconName: "check_circle"
+            iconName: "trending_up"
             iconColor: Theme.success
+            accentColor: Theme.success
             progress: root.taskStats.total > 0
                       ? root.taskStats.done / root.taskStats.total : 0
         }
@@ -147,7 +174,7 @@ PageScaffold {
             SectionHeader {
                 Layout.fillWidth: true
                 title: "Pulse Feed"
-                actionText: "View All"
+                actionText: "View all"
                 onActionTriggered: Nav.navigate("activity")
             }
 
@@ -156,41 +183,57 @@ PageScaffold {
             ListView {
                 id: feed
                 Layout.fillWidth: true
-                Layout.preferredHeight: 200
+                Layout.preferredHeight: 220
                 clip: true
                 model: activityModel
                 boundsBehavior: Flickable.StopAtBounds
-                spacing: Theme.space.sm
+                spacing: Theme.space.xs
 
-                delegate: RowLayout {
+                delegate: Rectangle {
                     width: feed.width
-                    spacing: Theme.space.md
+                    height: feedRow.implicitHeight + Theme.space.sm * 2
+                    radius: Theme.radius.base
+                    color: feedHover.hovered ? Theme.surfaceHover : "transparent"
+                    Behavior on color { ColorAnimation { duration: Theme.durationFast } }
+                    HoverHandler { id: feedHover }
 
-                    Rectangle {
-                        Layout.alignment: Qt.AlignTop
-                        width: 28; height: 28; radius: 14
-                        color: Theme.primarySoft
-                        Icon {
-                            anchors.centerIn: parent
-                            name: "bolt"
-                            size: 16
-                            color: Theme.primary
-                        }
-                    }
+                    RowLayout {
+                        id: feedRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: Theme.space.sm
+                        anchors.rightMargin: Theme.space.sm
+                        spacing: Theme.space.md
 
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        StcText {
-                            Layout.fillWidth: true
-                            text: modelData.summary || ""
-                            variant: "body-sm"
+                        Rectangle {
+                            Layout.alignment: Qt.AlignTop
+                            width: 28; height: 28
+                            radius: Theme.radius.base
+                            color: Theme.primarySoft
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "bolt"
+                                size: 15
+                                color: Theme.primary
+                            }
                         }
-                        StcText {
+
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            text: modelData.occurredAt || ""
-                            variant: "label-md"
-                            subtle: true
+                            spacing: 0
+                            StcText {
+                                Layout.fillWidth: true
+                                text: modelData.summary || ""
+                                variant: "body-sm"
+                            }
+                            StcText {
+                                Layout.fillWidth: true
+                                text: modelData.occurredAt || ""
+                                variant: "label-md"
+                                mono: true
+                                subtle: true
+                            }
                         }
                     }
                 }
@@ -210,6 +253,7 @@ PageScaffold {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop
             title: "Quick Actions"
+            iconName: "bolt"
 
             GridLayout {
                 Layout.fillWidth: true
@@ -220,7 +264,7 @@ PageScaffold {
                 StcButton {
                     Layout.fillWidth: true
                     text: "New Task"
-                    iconName: "add_circle"
+                    iconName: "add_task"
                     variant: "secondary"
                     onClicked: Commands.runAction("NAVIGATE", { target: "tasks" })
                 }
@@ -249,7 +293,6 @@ PageScaffold {
         }
     }
 
-    // Refreshed only when the data actually changes — no polling timer.
     property var activityModel: []
     function refresh() { activityModel = Data.activity(8); }
 
